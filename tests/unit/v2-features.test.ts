@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createStore } from '../../src/store.js';
 import {
   subscribeWithOptions,
@@ -497,6 +497,7 @@ describe('Effects plugin', () => {
       }],
     }));
 
+    expect(cancelled).toBe(false);
     expect(utils.isActive()).toBe(true);
     utils.cancel();
     expect(utils.isActive()).toBe(false);

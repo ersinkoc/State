@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { createStore, StoreError, StoreErrorCode, batch } from '../../src/store.js';
+import { createStore, batch } from '../../src/store.js';
 import { createCounterStore, createCounterStoreWithActions, createNestedStore } from '../fixtures/test-stores.js';
 
 describe('createStore', () => {
@@ -19,9 +19,9 @@ describe('createStore', () => {
         increment: (state) => ({ count: state.count + 1 }),
       }
     );
-    expect(store.getState()).toEqual({ count: 0 });
+    expect(store.getState()).toMatchObject({ count: 0 });
     (store as any).increment();
-    expect(store.getState()).toEqual({ count: 1 });
+    expect(store.getState()).toMatchObject({ count: 1 });
   });
 
   it('should create a fluent builder', () => {
@@ -29,9 +29,9 @@ describe('createStore', () => {
       count: state.count + 1,
     }));
 
-    expect(store.getState()).toEqual({ count: 0 });
+    expect(store.getState()).toMatchObject({ count: 0 });
     (store as any).increment();
-    expect(store.getState()).toEqual({ count: 1 });
+    expect(store.getState()).toMatchObject({ count: 1 });
   });
 
   it('should handle inline actions with $ prefix', () => {
@@ -40,10 +40,10 @@ describe('createStore', () => {
       $increment: (state: { count: number }) => ({ count: state.count + 1 }),
     });
 
-    expect(store.getState()).toEqual({ count: 0 });
+    expect(store.getState()).toMatchObject({ count: 0 });
     expect(typeof (store as any).increment).toBe('function');
     (store as any).increment();
-    expect(store.getState()).toEqual({ count: 1 });
+    expect(store.getState()).toMatchObject({ count: 1 });
   });
 });
 
@@ -115,7 +115,7 @@ describe('setState', () => {
 
     await (store as any).fetch();
 
-    expect(store.getState()).toEqual({ data: 'loaded' });
+    expect(store.getState()).toMatchObject({ data: 'loaded' });
     expect(listener).toHaveBeenCalled();
   });
 });
@@ -351,7 +351,7 @@ describe('actions', () => {
 
     (store as any).increment();
 
-    expect(store.getState()).toEqual({ count: 1 });
+    expect(store.getState()).toMatchObject({ count: 1 });
   });
 
   it('should pass arguments to actions', () => {
@@ -359,7 +359,7 @@ describe('actions', () => {
 
     (store as any).incrementBy(5);
 
-    expect(store.getState()).toEqual({ count: 5 });
+    expect(store.getState()).toMatchObject({ count: 5 });
   });
 
   it('should handle async actions', async () => {
@@ -373,7 +373,7 @@ describe('actions', () => {
 
     await (store as any).fetch();
 
-    expect(store.getState()).toEqual({ data: 'loaded' });
+    expect(store.getState()).toMatchObject({ data: 'loaded' });
   });
 
   it('should handle action errors', async () => {
@@ -449,7 +449,7 @@ describe('store - coverage tests', () => {
   // Test lines 337-341: async action returning Promise
   it('should handle async action that returns Promise', async () => {
     const store = createStore({
-      data: null,
+      data: null as string | null,
     }).action('fetchAsync', async (state: any) => {
       return { data: 'loaded' };
     });
@@ -457,7 +457,7 @@ describe('store - coverage tests', () => {
     const result = await (store as any).fetchAsync();
 
     expect(result).toEqual({ data: 'loaded' });
-    expect(store.getState()).toEqual({ data: 'loaded' });
+    expect(store.getState()).toMatchObject({ data: 'loaded' });
   });
 
   // Test lines 476-478: Proxy getter forwarding to store
@@ -558,8 +558,8 @@ describe('store - coverage tests', () => {
       store.setState({ count: 3 });
     });
 
-    // The batch function is a placeholder, so all updates trigger notifications
-    expect(callCount).toBe(3);
+    // batch() delivers a single notification for the whole batch
+    expect(callCount).toBe(1);
     expect(store.getState().count).toBe(3);
   });
 

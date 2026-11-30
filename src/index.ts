@@ -123,6 +123,12 @@ export {
 export type {
   Action,
   Actions,
+  BoundAction,
+  BoundActions,
+  CreatedStore,
+  InlineActions,
+  StateWithActions,
+  StateWithoutInlineActions,
   DeepPartial,
   EqualityFn,
   Listener,

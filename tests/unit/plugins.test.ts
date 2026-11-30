@@ -308,11 +308,11 @@ describe('immer plugin', () => {
       items: [{ id: 1, name: 'Item 1' }],
     }).use(immer());
 
-    store.setState((draft: any) => {
+    (store.setState as (recipe: (draft: any) => void) => void)((draft: any) => {
       draft.items[0].name = 'Updated';
     });
 
-    expect(store.getState().items[0].name).toBe('Updated');
+    expect(store.getState().items[0]!.name).toBe('Updated');
   });
 
   it('should work with produce function', () => {
@@ -324,7 +324,7 @@ describe('immer plugin', () => {
       draft.items[0].name = 'Updated';
     });
 
-    expect(newState.items[0].name).toBe('Updated');
+    expect(newState.items[0]!.name).toBe('Updated');
     expect(state).not.toBe(newState);
   });
 });
@@ -335,7 +335,7 @@ describe('selector plugin', () => {
       items: [1, 2, 3],
       filter: 'all',
     }).use(
-      selector({
+      selector<any>({
         selectors: {
           total: (state: any) => state.items.reduce((sum: number, n: number) => sum + n, 0),
         },
@@ -350,7 +350,7 @@ describe('selector plugin', () => {
     const store = createStore({
       items: [1, 2, 3],
     }).use(
-      selector({
+      selector<any>({
         selectors: {
           total: (state: any) => state.items.reduce((sum: number, n: number) => sum + n, 0),
         },
@@ -369,7 +369,7 @@ describe('selector plugin', () => {
     const store = createStore({
       items: [1, 2, 3],
     }).use(
-      selector({
+      selector<any>({
         selectors: {
           total: (state: any) => state.items.reduce((sum: number, n: number) => sum + n, 0),
         },
@@ -390,7 +390,7 @@ describe('selector plugin', () => {
       items: [1, 2, 3],
       filter: 'all',
     }).use(
-      selector({
+      selector<any>({
         selectors: {
           total: (state: any) => state.items.reduce((sum: number, n: number) => sum + n, 0),
         },
@@ -838,7 +838,7 @@ describe('persist plugin - coverage tests', () => {
     expect(setItemSpy).toHaveBeenCalledTimes(1);
 
     // Verify final state was persisted
-    const persistedData = JSON.parse(mockStorage['debounce-test']);
+    const persistedData = JSON.parse(mockStorage['debounce-test']!);
     expect(persistedData.state.count).toBe(3);
 
     vi.useRealTimers();
@@ -1030,7 +1030,7 @@ describe('persist plugin - coverage tests', () => {
     expect(partialize).toHaveBeenCalled();
 
     // Verify only count was persisted, not secret
-    const persistedData = JSON.parse(mockStorage['test']);
+    const persistedData = JSON.parse(mockStorage['test']!);
     expect(persistedData.state.count).toBe(5);
     expect(persistedData.state.secret).toBeUndefined();
   });
@@ -1203,7 +1203,7 @@ describe('immer plugin - coverage tests', () => {
   it('should handle draft updates for arrays', () => {
     const store = createStore({ items: [1, 2, 3] }).use(immer());
 
-    store.setState((draft: any) => {
+    (store.setState as (recipe: (draft: any) => void) => void)((draft: any) => {
       draft.items.push(4);
     });
 
@@ -1213,7 +1213,7 @@ describe('immer plugin - coverage tests', () => {
   it('should handle shallow object updates', () => {
     const store = createStore({ count: 0, name: 'test' }).use(immer());
 
-    store.setState((draft: any) => {
+    (store.setState as (recipe: (draft: any) => void) => void)((draft: any) => {
       draft.count = 5;
     });
 
@@ -1223,7 +1223,7 @@ describe('immer plugin - coverage tests', () => {
   it('should handle array modifications', () => {
     const store = createStore({ items: [1, 2, 3] }).use(immer());
 
-    store.setState((draft: any) => {
+    (store.setState as (recipe: (draft: any) => void) => void)((draft: any) => {
       draft.items[0] = 10;
       draft.items.splice(1, 1);
     });
@@ -1239,7 +1239,7 @@ describe('immer plugin - coverage tests', () => {
 
     const originalState = store.getState();
 
-    store.setState((draft: any) => {
+    (store.setState as (recipe: (draft: any) => void) => void)((draft: any) => {
       // No changes
       draft.count;
     });
@@ -2281,7 +2281,6 @@ describe('sync plugin - final coverage tests', () => {
       name: 'errorPlugin',
       version: '1.0.0' as const,
       install(store: any) {
-        const originalSetState = store.setState.bind(store);
         store.setState = () => {
           throw new Error('setState failed');
         };
@@ -2705,7 +2704,7 @@ describe('immer plugin - final line coverage tests', () => {
     expect(newState.nested.value).toBe(1);
     expect(newState.other).toBeDefined();
     expect(newState.other.count).toBe(0);
-    expect(newState.newProp).toBe('added');
+    expect((newState as any).newProp).toBe('added');
   });
 
   // Test lines 92-93: finalize multiple nested objects in root copy

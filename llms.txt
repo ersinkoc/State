@@ -13,12 +13,15 @@ npm install @oxog/state
 ```typescript
 import { createStore, useStore } from '@oxog/state';
 
-// Create a store
-const store = createStore({
-  count: 0,
-  increment: (state) => ({ count: state.count + 1 }),
-  decrement: (state) => ({ count: state.count - 1 }),
-});
+// Create a store (actions: separate object, `$`-prefixed inline keys, or .action())
+const store = createStore(
+  { count: 0 },
+  {
+    increment: (state) => ({ count: state.count + 1 }),
+    decrement: (state) => ({ count: state.count - 1 }),
+  }
+);
+// Actions are bound: store.increment() or store.getState().increment()
 
 // React
 const count = useStore(store, (s) => s.count);
@@ -63,8 +66,8 @@ store.subscribe((state) => console.log(state.count));
 ```typescript
 const store = createStore({
   count: 0,
-  increment: (s) => ({ count: s.count + 1 }),
-  decrement: (s) => ({ count: s.count - 1 }),
+  $increment: (s) => ({ count: s.count + 1 }),
+  $decrement: (s) => ({ count: s.count - 1 }),
 });
 
 store.increment(); // 1

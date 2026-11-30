@@ -26,7 +26,7 @@ import type { DevtoolsOptions } from './types.js';
 interface DevtoolsConnection {
   init(state: unknown): void;
   send(action: unknown, state: unknown): void;
-  subscribe(callback: (message: any) => void): void;
+  subscribe(callback: (message: any) => void): (() => void) | void;
 }
 
 /**
@@ -77,7 +77,11 @@ function getDevtools(): DevtoolsExtension | null {
 export function devtools<TState>(options: DevtoolsOptions = {}): Plugin<TState> {
   const { name = 'OxogState Store', enabled = true, maxAge = 50 } = options;
   let connection: DevtoolsConnection | null = null;
-  let history: { state: TState; action: string }[] = [];
+  let unsubscribeStore: (() => void) | null = null;
+  let unsubscribeDevtools: (() => void) | null = null;
+  // States in DevTools order: index 0 is the state DevTools was initialised
+  // with, index n the state after the n-th recorded update.
+  let states: TState[] = [];
 
   return {
     name: 'devtools',
@@ -93,74 +97,99 @@ export function devtools<TState>(options: DevtoolsOptions = {}): Plugin<TState> 
       if (!extension) return;
 
       // Connect to DevTools
-      connection = extension.connect({ name });
+      const conn = extension.connect({ name });
+      connection = conn;
 
       // Initialize with current state
-      connection.init(store.getState());
+      conn.init(store.getState());
+      states = [store.getState()];
+
+      // True while DevTools drives the state (time travel): those changes
+      // are not sent back as new actions.
+      let applyingFromDevtools = false;
+      const apply = (fn: () => void) => {
+        applyingFromDevtools = true;
+        try {
+          fn();
+        } finally {
+          applyingFromDevtools = false;
+        }
+      };
 
       // Subscribe to state changes
-      store.subscribe((state, prevState) => {
-        /* c8 ignore next */
-        if (!connection) return;
+      unsubscribeStore = store.subscribe((state, prevState) => {
+        if (!connection || applyingFromDevtools) return;
 
-        // Add to history
-        history.push({ state, action: 'UPDATE' });
-        if (history.length > maxAge) {
-          history.shift();
+        states.push(state);
+        if (states.length > maxAge + 1) {
+          states.shift();
         }
 
         // Send to DevTools
         connection.send({ type: 'UPDATE', prev: prevState }, state);
       });
 
-      // Subscribe to DevTools messages
-      connection.subscribe((message: any) => {
-        if (message.type === 'DISPATCH' && message.payload) {
-          switch (message.payload.type) {
-            case 'JUMP_TO_STATE':
-            case 'JUMP_TO_ACTION': {
-              // Time travel
-              const index = message.payload.type === 'JUMP_TO_ACTION'
-                ? history.findIndex((h) => h.action === message.payload.action)
-                : message.payload.index;
+      // The serialized state DevTools attaches to time-travel messages.
+      const parseState = (message: any): Partial<TState> | undefined => {
+        if (typeof message.state !== 'string') return undefined;
+        try {
+          return JSON.parse(message.state) as Partial<TState>;
+        } catch {
+          return undefined;
+        }
+      };
 
-              if (index >= 0 && index < history.length) {
-                const entry = history[index];
-                if (entry) {
-                  store.setState(entry.state as any);
-                }
-              }
-              break;
+      // Subscribe to DevTools messages
+      const unsubscribe = conn.subscribe((message: any) => {
+        if (message?.type !== 'DISPATCH' || !message.payload) return;
+
+        switch (message.payload.type) {
+          case 'JUMP_TO_STATE':
+          case 'JUMP_TO_ACTION': {
+            // Time travel
+            const target = parseState(message) ?? states[message.payload.index];
+            if (target !== undefined) {
+              apply(() => store.setState(target as any));
             }
-            case 'COMMIT': {
-              // Commit current state
-              connection!.init(store.getState());
-              history = [];
-              break;
+            break;
+          }
+          case 'COMMIT': {
+            // Commit current state
+            conn.init(store.getState());
+            states = [store.getState()];
+            break;
+          }
+          case 'ROLLBACK': {
+            // Back to the last committed state
+            const target = parseState(message) ?? states[0];
+            if (target !== undefined) {
+              apply(() => store.setState(target as any));
             }
-            case 'ROLLBACK': {
-              // Rollback to previous state
-              if (history.length > 1) {
-                const previous = history[history.length - 2];
-                if (previous) {
-                  store.setState(previous.state as any);
-                }
-              }
-              break;
-            }
-            case 'RESET': {
-              // Reset to initial state
-              store.reset();
-              break;
-            }
+            conn.init(store.getState());
+            states = [store.getState()];
+            break;
+          }
+          case 'RESET': {
+            // Reset to initial state
+            apply(() => store.reset());
+            conn.init(store.getState());
+            states = [store.getState()];
+            break;
           }
         }
       });
+      if (typeof unsubscribe === 'function') {
+        unsubscribeDevtools = unsubscribe;
+      }
     },
     onDestroy() {
       // Cleanup connection
+      unsubscribeStore?.();
+      unsubscribeStore = null;
+      unsubscribeDevtools?.();
+      unsubscribeDevtools = null;
       connection = null;
-      history = [];
+      states = [];
     },
   };
 }

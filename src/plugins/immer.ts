@@ -20,107 +20,179 @@
 
 import type { Plugin, Store } from '../types.js';
 
+/** Marker used to read the internal state of a draft proxy. */
+const DRAFT_STATE = Symbol('oxog-state.draft');
+
 /**
- * Create a proxy that tracks mutations.
- *
- * @param base - The base object
- * @param copies - Map of copied objects
- * @returns A proxied object
+ * Bookkeeping for one draft (one object or array of the base state).
  */
-function createProxy<T extends object>(base: T, copies: Map<any, any>): T {
-  /* c8 ignore next */
-  return new Proxy(base || {}, {
-    get(target, key) {
-      const value = (target as any)[key];
-
-      // If value is an object, return a proxy
-      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-        // Check if we have a copy
-        if (copies.has(value)) {
-          return createProxy(copies.get(value), copies);
-        }
-        return createProxy(value, copies);
-      }
-
-      // Return primitive or array as-is
-      return value;
-    },
-
-    set(target, key, value) {
-      // Ensure we have a copy of the target
-      if (!copies.has(target)) {
-        copies.set(target, { ...target });
-      }
-
-      const copy = copies.get(target);
-      copy[key] = value;
-      return true;
-    },
-
-    deleteProperty(target, key) {
-      if (!copies.has(target)) {
-        copies.set(target, { ...target });
-      }
-
-      const copy = copies.get(target);
-      delete copy[key];
-      return true;
-    },
-  }) as T;
+interface DraftState {
+  /** The original, never mutated value. */
+  base: any;
+  /** Shallow copy, created on the first write (copy-on-write). */
+  copy: any;
+  /** Parent draft; a write here also copies every ancestor. */
+  parent: DraftState | null;
+  /** Lazily created drafts for nested base values. */
+  children: Map<PropertyKey, DraftState>;
+  /** The proxy handed to the recipe. */
+  proxy: any;
+  /** Memoized finalized value. */
+  finalized: boolean;
+  result: any;
 }
 
-/**
- * Finalize the result by applying all copies.
- *
- * @param base - The base object
- * @param copies - Map of copied objects
- * @returns The final result (always a new object if base was in copies)
- */
-function finalize<T>(base: T, copies: Map<any, any>): T {
-  if (!copies.has(base)) {
-    // No copies were made, but we still need to ensure we don't return the same reference
-    // Deep clone to ensure immutability
-    return deepClone(base);
-  }
-
-  const copy = copies.get(base) as any;
-
-  // Recursively finalize nested objects
-  for (const key in copy) {
-    if (Object.prototype.hasOwnProperty.call(copy, key)) {
-      const value = copy[key];
-      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-        copy[key] = finalize(value, copies);
-      }
-    }
-  }
-
-  return copy as T;
+/** Plain objects and arrays are drafted; everything else is used as-is. */
+function isDraftable(value: unknown): value is object {
+  if (value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return true;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
-/**
- * Deep clone a value (simplified version for immer plugin).
- */
-function deepClone<T>(value: T): T {
-  if (value === null || typeof value !== 'object') {
-    return value;
-  }
+function getDraftState(value: unknown): DraftState | undefined {
+  if (value === null || typeof value !== 'object') return undefined;
+  return (value as any)[DRAFT_STATE] as DraftState | undefined;
+}
 
-  if (Array.isArray(value)) {
-    return value.map((v) => deepClone(v)) as T;
-  }
+function latest(state: DraftState): any {
+  return state.copy ?? state.base;
+}
 
-  const cloned = {} as T;
-  for (const key in value) {
-    if (Object.prototype.hasOwnProperty.call(value, key)) {
-      (cloned as any)[key] = deepClone((value as any)[key]);
+function hasOwn(target: object, key: PropertyKey): boolean {
+  return Object.prototype.hasOwnProperty.call(target, key);
+}
+
+function shallowCopy(base: any): any {
+  if (Array.isArray(base)) return base.slice();
+  // Spread defines own data properties, so an own "__proto__" key stays data.
+  return Object.getPrototypeOf(base) === null ? Object.assign(Object.create(null), base) : { ...base };
+}
+
+function markChanged(state: DraftState): void {
+  if (state.copy === null) {
+    state.copy = shallowCopy(state.base);
+    if (state.parent) markChanged(state.parent);
+  }
+}
+
+function createDraft(base: any, parent: DraftState | null): DraftState {
+  const state: DraftState = {
+    base,
+    copy: null,
+    parent,
+    children: new Map(),
+    proxy: null,
+    finalized: false,
+    result: undefined,
+  };
+
+  // A blank target keeps proxy invariants independent of the (possibly
+  // frozen) base; every trap reads from the latest copy.
+  const target = Array.isArray(base) ? [] : {};
+  state.proxy = new Proxy(target, {
+    get(_target, prop) {
+      if (prop === DRAFT_STATE) return state;
+      const source = latest(state);
+      const value = Reflect.get(source, prop, state.proxy);
+      if (!hasOwn(source, prop) || !isDraftable(value)) return value;
+      // Only values still shared with the base are drafted; values assigned
+      // during the recipe are new and returned as they are.
+      if (value !== state.base[prop]) return value;
+      let child = state.children.get(prop);
+      if (!child) {
+        child = createDraft(value, state);
+        state.children.set(prop, child);
+      }
+      return child.proxy;
+    },
+    set(_target, prop, value) {
+      if (prop === '__proto__') return true;
+      const source = latest(state);
+      if (hasOwn(source, prop) && Object.is(source[prop], value)) return true;
+      markChanged(state);
+      state.copy[prop] = value;
+      state.children.delete(prop);
+      return true;
+    },
+    deleteProperty(_target, prop) {
+      if (!hasOwn(latest(state), prop)) return true;
+      markChanged(state);
+      delete state.copy[prop];
+      state.children.delete(prop);
+      return true;
+    },
+    has(_target, prop) {
+      return prop in latest(state);
+    },
+    ownKeys() {
+      return Reflect.ownKeys(latest(state));
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      const source = latest(state);
+      const descriptor = Reflect.getOwnPropertyDescriptor(source, prop);
+      if (!descriptor) return undefined;
+      if (Array.isArray(source) && prop === 'length') return descriptor;
+      return { ...descriptor, configurable: true };
+    },
+    defineProperty(_target, prop, descriptor) {
+      markChanged(state);
+      Object.defineProperty(state.copy, prop, { ...descriptor, configurable: true });
+      return true;
+    },
+    getPrototypeOf() {
+      return Object.getPrototypeOf(state.base);
+    },
+    setPrototypeOf() {
+      return false;
+    },
+  });
+
+  return state;
+}
+
+/** Replace drafts inside a value created during the recipe. */
+function finalizeValue(value: any, seen: Set<object>): any {
+  const draft = getDraftState(value);
+  if (draft) return finalizeDraft(draft, seen);
+  if (!isDraftable(value) || seen.has(value)) return value;
+  seen.add(value);
+  for (const key of Object.keys(value)) {
+    const item = (value as any)[key];
+    const finalized = finalizeValue(item, seen);
+    if (finalized !== item) (value as any)[key] = finalized;
+  }
+  return value;
+}
+
+/** Turn a draft into its final value (the base itself if untouched). */
+function finalizeDraft(state: DraftState, seen: Set<object>): any {
+  if (state.finalized) return state.result;
+  state.finalized = true;
+  if (state.copy === null) {
+    state.result = state.base;
+    return state.result;
+  }
+  const copy = state.copy;
+  state.result = copy;
+  for (const key of Object.keys(copy)) {
+    const value = copy[key];
+    const child = state.children.get(key);
+    if (child && value === child.base) {
+      copy[key] = finalizeDraft(child, seen);
+    } else if (value !== state.base[key]) {
+      copy[key] = finalizeValue(value, seen);
     }
   }
-  return cloned;
+  return copy;
 }
 
 /**
  * Produce a new state by applying mutations to a draft.
+ *
+ * Copy-on-write: only the objects and arrays on the path of a change are
+ * copied, untouched branches keep their identity, and `base` is never
+ * mutated. If the recipe returns an object, that object is the result.
  *
  * @param base - The base state
  * @param recipe - The mutation function
@@ -134,19 +206,28 @@ function deepClone<T>(value: T): T {
  * const newState = produce(state, (draft) => {
  *   draft.users[0].age = 31;
  * });
+ * // state is unchanged; newState.users[0].age === 31
  * ```
  */
-export function produce<T>(base: T, recipe: (draft: T) => void): T {
-  const copies = new Map<any, any>();
-  const draft = createProxy(base as object, copies) as T;
+export function produce<T>(base: T, recipe: (draft: T) => T | Partial<T> | void): T {
+  if (!isDraftable(base)) {
+    const result = recipe(base);
+    return (result === undefined ? base : result) as T;
+  }
 
-  recipe(draft);
-
-  return finalize(base as object, copies) as T;
+  const root = createDraft(base, null);
+  const result = recipe(root.proxy as T);
+  if (result !== null && typeof result === 'object' && result !== root.proxy) {
+    return finalizeValue(result, new Set()) as T;
+  }
+  return finalizeDraft(root, new Set()) as T;
 }
 
 /**
  * Create an immer plugin.
+ *
+ * With the plugin installed, `setState` accepts a recipe that mutates a
+ * draft. Regular updaters that return a partial state keep working.
  *
  * @returns An immer plugin
  *
@@ -175,9 +256,10 @@ export function immer<TState>(): Plugin<TState> {
 
       store.setState = (update: any) => {
         if (typeof update === 'function') {
-          // Assume this is a recipe function
-          const newState = produce(store.getState(), update);
-          originalSetState(newState as any);
+          const current = store.getState();
+          const next = produce(current, update);
+          if (next === current) return;
+          originalSetState(next as any);
         } else {
           originalSetState(update);
         }

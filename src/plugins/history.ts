@@ -56,14 +56,14 @@ interface HistoryState<TState> {
 export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TState> {
   const { limit = 50, keys } = options;
   let historyState: HistoryState<TState> | null = null;
-  let currentStore: Store<TState> | null = null;
   let isInternalUpdate = false; // Flag to skip recording during undo/redo
+  // State produced by the last undo/redo; its (possibly batched) notification is not recorded
+  let internalState: unknown = null;
 
   return {
     name: 'history',
     version: '1.0.0',
     install(store: Store<TState>) {
-      currentStore = store;
 
       // Initialize history
       historyState = {
@@ -75,6 +75,11 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
       // Subscribe to state changes
       store.subscribe((state) => {
         if (!historyState || isInternalUpdate) return;
+        if (internalState !== null && state === internalState) {
+          internalState = null;
+          return;
+        }
+        internalState = null;
 
         const previousPresent = historyState.present;
         const newPresent = state;
@@ -110,8 +115,12 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
 
         // Update store state without triggering history recording
         isInternalUpdate = true;
-        store.setState(previous as any);
-        isInternalUpdate = false;
+        try {
+          store.setState(previous as any);
+          internalState = store.getState();
+        } finally {
+          isInternalUpdate = false;
+        }
       };
 
       // Add redo method
@@ -124,8 +133,12 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
 
         // Update store state without triggering history recording
         isInternalUpdate = true;
-        store.setState(next as any);
-        isInternalUpdate = false;
+        try {
+          store.setState(next as any);
+          internalState = store.getState();
+        } finally {
+          isInternalUpdate = false;
+        }
       };
 
       // Add clear history method
@@ -148,7 +161,6 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
     },
     onDestroy() {
       historyState = null;
-      currentStore = null;
     },
   };
 }

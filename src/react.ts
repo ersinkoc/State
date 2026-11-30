@@ -4,11 +4,6 @@ import { identity } from './utils/identity.js';
 import { shallowEqual } from './utils/shallow-equal.js';
 import { createStore as _createStore } from './store.js';
 
-// Global type declarations
-declare const window: {
-  __REDUX_DEVTOOLS_EXTENSION__?: any;
-} | undefined;
-
 /**
  * React hook for subscribing to store state changes.
  *
@@ -61,47 +56,41 @@ export function useStore<TState, TSelected = TState>(
   selector: Selector<TState, TSelected> = identity as any,
   equalityFn: EqualityFn<TSelected> = shallowEqual as any
 ): TSelected {
-  // Get the latest selector
+  // Latest selector / equality function (inline functions are fine).
   const selectorRef = useRef(selector);
   const equalityFnRef = useRef(equalityFn);
-  const storeRef = useRef(store);
+  selectorRef.current = selector;
+  equalityFnRef.current = equalityFn;
 
-  // Update refs if they change
-  if (selectorRef.current !== selector) {
-    selectorRef.current = selector;
-  }
-  if (equalityFnRef.current !== equalityFn) {
-    equalityFnRef.current = equalityFn;
-  }
-  if (storeRef.current !== store) {
-    storeRef.current = store;
-  }
+  // Last selection. getSnapshot must return the same reference while the
+  // selection is unchanged, otherwise useSyncExternalStore re-renders forever
+  // for selectors that build a new object/array.
+  const cacheRef = useRef<{
+    store: Store<TState>;
+    state: TState;
+    selector: Selector<TState, TSelected>;
+    selected: TSelected;
+  } | null>(null);
 
-  // Get current snapshot
-  const getSnapshot = () => {
-    const state = storeRef.current.getState();
-    return selectorRef.current(state);
-  };
+  const getSnapshot = useCallback((): TSelected => {
+    const state = store.getState();
+    const currentSelector = selectorRef.current;
+    const cache = cacheRef.current;
+    if (cache && cache.store === store && cache.state === state && cache.selector === currentSelector) {
+      return cache.selected;
+    }
+    const next = currentSelector(state);
+    if (cache && cache.store === store && equalityFnRef.current(cache.selected, next)) {
+      cacheRef.current = { store, state, selector: currentSelector, selected: cache.selected };
+      return cache.selected;
+    }
+    cacheRef.current = { store, state, selector: currentSelector, selected: next };
+    return next;
+  }, [store]);
 
-  // Get previous snapshot for comparison
-  const getServerSnapshot = getSnapshot;
+  const subscribe = useCallback((callback: () => void) => store.subscribe(() => callback()), [store]);
 
-  // Subscribe to store changes
-  const subscribe = (callback: () => void) => {
-    const unsubscribe = storeRef.current.subscribe(
-      (state) => selectorRef.current(state),
-      (value, prevValue) => {
-        if (!equalityFnRef.current(value, prevValue)) {
-          callback();
-        }
-      },
-      equalityFnRef.current
-    );
-    return unsubscribe;
-  };
-
-  // Use sync external store
-  const selectedState = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const selectedState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   // Debug value for React DevTools
   useDebugValue(selectedState);
@@ -112,7 +101,9 @@ export function useStore<TState, TSelected = TState>(
 /**
  * React hook for creating and using a store.
  *
- * Creates a store on first render and destroys it on unmount.
+ * Creates a store on first render and destroys it after the component
+ * unmounts. Safe under React StrictMode (the simulated unmount/remount in
+ * development does not destroy the store).
  *
  * @typeParam TState - The store state type
  * @param initialState - The initial state
@@ -132,22 +123,33 @@ export function useStore<TState, TSelected = TState>(
  */
 export function useCreateStore<TState>(initialState: TState): Store<TState> {
   const storeRef = useRef<Store<TState>>();
+  const pendingDestroyRef = useRef<object | null>(null);
 
   if (storeRef.current === undefined) {
-    storeRef.current = _createStore(initialState);
+    storeRef.current = _createStore(initialState) as unknown as Store<TState>;
   }
+  const store = storeRef.current;
 
-  // Cleanup on unmount
   useEffect(() => {
+    // (Re)mounted: cancel a destroy scheduled by a StrictMode cleanup.
+    pendingDestroyRef.current = null;
     return () => {
-      if (storeRef.current) {
-        storeRef.current.destroy();
-        storeRef.current = undefined;
-      }
+      // Defer the destroy: StrictMode re-runs the effect synchronously after
+      // this cleanup, which cancels it. A real unmount lets it run.
+      const token = {};
+      pendingDestroyRef.current = token;
+      queueMicrotask(() => {
+        if (pendingDestroyRef.current === token) {
+          store.destroy();
+          if (storeRef.current === store) {
+            storeRef.current = undefined;
+          }
+        }
+      });
     };
-  }, []);
+  }, [store]);
 
-  return storeRef.current!;
+  return store;
 }
 
 /**
@@ -375,46 +377,39 @@ export function useStoreSelector<
   store: Store<TState>,
   selectors: TSelectors
 ): { [K in keyof TSelectors]: ReturnType<TSelectors[K]> } {
-  const selectorsRef = useRef(selectors);
-  const keysRef = useRef<string[]>(Object.keys(selectors));
   const prevResultRef = useRef<any>(null);
 
-  // Update selectors ref
-  if (selectorsRef.current !== selectors) {
-    selectorsRef.current = selectors;
-    keysRef.current = Object.keys(selectors);
-  }
-
-  // Memoized combined selector that returns stable reference when values unchanged
+  // A new selectors object gives a new combined selector (so useStore
+  // recomputes); the previous result is reused while every value is equal.
   const combinedSelector = useCallback((state: TState) => {
-    const keys = keysRef.current;
-    const currentSelectors = selectorsRef.current;
+    const keys = Object.keys(selectors);
     const result: any = {};
 
     for (const key of keys) {
-      const selector = currentSelectors[key];
+      const selector = selectors[key];
       if (selector) {
         result[key] = selector(state);
       }
     }
 
     // Check if result is equal to previous (shallow compare each key)
-    if (prevResultRef.current !== null) {
+    const prev = prevResultRef.current;
+    if (prev !== null && Object.keys(prev).length === keys.length) {
       let isEqual = true;
       for (const key of keys) {
-        if (!shallowEqual(prevResultRef.current[key], result[key])) {
+        if (!(key in prev) || !shallowEqual(prev[key], result[key])) {
           isEqual = false;
           break;
         }
       }
       if (isEqual) {
-        return prevResultRef.current;
+        return prev;
       }
     }
 
     prevResultRef.current = result;
     return result;
-  }, []);
+  }, [selectors]);
 
   return useStore(store, combinedSelector);
 }
@@ -451,17 +446,22 @@ export function useTransientSubscribe<TState, TSelected>(
   equalityFn: EqualityFn<TSelected> = shallowEqual
 ): void {
   const callbackRef = useRef(callback);
+  const selectorRef = useRef(selector);
+  const equalityFnRef = useRef(equalityFn);
   callbackRef.current = callback;
+  selectorRef.current = selector;
+  equalityFnRef.current = equalityFn;
 
+  // Subscribe once per store; inline selectors/callbacks do not resubscribe.
   useEffect(() => {
     const unsubscribe = store.subscribe(
-      selector,
+      (state: TState) => selectorRef.current(state),
       (value, prevValue) => callbackRef.current(value, prevValue),
-      equalityFn
+      (a, b) => equalityFnRef.current(a, b)
     );
 
     return unsubscribe;
-  }, [store, selector, equalityFn]);
+  }, [store]);
 }
 
 /**

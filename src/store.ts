@@ -1,5 +1,7 @@
 import type {
+  Action,
   Actions,
+  CreatedStore,
   DeepPartial,
   EqualityFn,
   Listener,
@@ -7,17 +9,16 @@ import type {
   Selector,
   Store,
   StoreBuilder,
-  StoreErrorCode,
-  StoreError,
   StoreOptions,
 } from './types.js';
-import { deepClone, deepEqual, deepMerge, shallowEqual, isFunction, identity } from './utils/index.js';
+import { deepClone, deepMerge, shallowEqual, isFunction } from './utils/index.js';
 import { createKernel, type Kernel } from './kernel.js';
 import { sharedBatchContext as globalBatchContext, type BatchContext } from './batch-context.js';
 
 // Export types
 export type { Store, StoreBuilder, StoreOptions };
 export { StoreError, StoreErrorCode } from './types.js';
+export { batch } from './batch.js';
 
 /**
  * State update function or partial object.
@@ -25,13 +26,32 @@ export { StoreError, StoreErrorCode } from './types.js';
 type StateUpdate<TState> = Partial<TState> | ((state: TState) => Partial<TState>);
 
 /**
- * Selector subscription with memoization.
+ * A plain (whole-state) subscription.
  */
-interface SelectorSubscription<TSelected> {
-  value: TSelected;
-  listeners: Set<Listener<TSelected>>;
-  selector: Selector<any, TSelected>;
+interface PlainSubscription<TState> {
+  listener: Listener<TState>;
+  /** State version at subscribe time; older queued notifications are skipped. */
+  since: number;
+}
+
+/**
+ * A selector subscription. Every call to `subscribe(selector, ...)` gets its
+ * own entry so each listener keeps its own equality function and baseline.
+ */
+interface SelectorSubscription<TState, TSelected> {
+  selector: Selector<TState, TSelected>;
+  listener: Listener<TSelected>;
   equalityFn: EqualityFn<TSelected>;
+  value: TSelected;
+}
+
+/**
+ * A pending notification.
+ */
+interface PendingNotification<TState> {
+  state: TState;
+  prevState: TState;
+  version: number;
 }
 
 /**
@@ -39,9 +59,9 @@ interface SelectorSubscription<TSelected> {
  */
 class StoreImpl<TState> implements Store<TState> {
   private state: TState;
-  private readonly initialState: TState;
-  private listeners: Set<Listener<TState>> = new Set();
-  private selectorSubscriptions: Map<Selector<any, any>, SelectorSubscription<any>> = new Map();
+  private initialState: TState;
+  private listeners: Set<PlainSubscription<TState>> = new Set();
+  private selectorSubscriptions: Set<SelectorSubscription<TState, any>> = new Set();
   private kernel: Kernel;
   private destroyed = false;
   private batchDepth = 0;
@@ -49,6 +69,12 @@ class StoreImpl<TState> implements Store<TState> {
   private queuedState: TState | null = null;
   private queuedPrevState: TState | null = null;
   private actions: Actions<TState> = {};
+  /** Incremented on every state change. */
+  private version = 0;
+  /** True while listeners are being notified. */
+  private notifying = false;
+  /** Notifications raised by listeners while notifying; delivered in order. */
+  private notifyQueue: PendingNotification<TState>[] = [];
 
   constructor(initialState: TState, kernel: Kernel) {
     this.state = deepClone(initialState);
@@ -73,7 +99,11 @@ class StoreImpl<TState> implements Store<TState> {
 
     const prevState = this.state;
     const update = typeof partial === 'function' ? (partial as (state: TState) => Partial<TState>)(this.state) : partial;
-    this.state = { ...this.state, ...update };
+    // Nothing to apply (e.g. an action that returned nothing): no notification.
+    if (update === null || update === undefined) {
+      return;
+    }
+    this.state = { ...this.state, ...withoutProtoKey(update) };
 
     this.notifyOrQueue(this.state, prevState);
   }
@@ -110,46 +140,29 @@ class StoreImpl<TState> implements Store<TState> {
 
     // If first arg is a plain function (no selector), it's a simple listener
     if (arg2 === undefined && typeof arg1 === 'function') {
-      const listener: Listener<TState> = arg1;
-      this.listeners.add(listener);
+      const subscription: PlainSubscription<TState> = { listener: arg1, since: this.version };
+      this.listeners.add(subscription);
       return () => {
-        this.listeners.delete(listener);
+        this.listeners.delete(subscription);
       };
     }
 
     // Otherwise, it's a selector-based subscription
-    const selector: Selector<TState, any> = arg1;
-    const listener: Listener<any> = arg2;
-    const equalityFn: EqualityFn<any> = arg3 || shallowEqual;
-
-    let subscription = this.selectorSubscriptions.get(selector);
-
-    if (!subscription) {
-      const initialValue = selector(this.state);
-      subscription = {
-        value: initialValue,
-        listeners: new Set(),
-        selector,
-        equalityFn,
-      };
-      this.selectorSubscriptions.set(selector, subscription);
-    }
-
-    subscription.listeners.add(listener);
+    const subscription: SelectorSubscription<TState, any> = {
+      selector: arg1,
+      listener: arg2,
+      equalityFn: arg3 || shallowEqual,
+      value: (arg1 as Selector<TState, unknown>)(this.state),
+    };
+    this.selectorSubscriptions.add(subscription);
 
     return () => {
-      const sub = this.selectorSubscriptions.get(selector);
-      if (sub) {
-        sub.listeners.delete(listener);
-        if (sub.listeners.size === 0) {
-          this.selectorSubscriptions.delete(selector);
-        }
-      }
+      this.selectorSubscriptions.delete(subscription);
     };
   }
 
   /** Register a plugin. */
-  use<TPlugin extends Plugin<TState>>(plugin: TPlugin, options?: unknown): this {
+  use(plugin: Plugin<TState>, options?: unknown): this {
     this.checkNotDestroyed();
 
     this.kernel.register(plugin, options, this);
@@ -164,9 +177,12 @@ class StoreImpl<TState> implements Store<TState> {
     }
 
     this.destroyed = true;
-    this.kernel.destroy();
+    this.kernel.destroy().catch((error) => {
+      console.error('Error destroying store plugins:', error);
+    });
     this.listeners.clear();
     this.selectorSubscriptions.clear();
+    this.notifyQueue = [];
     this.actions = {};
   }
 
@@ -174,6 +190,16 @@ class StoreImpl<TState> implements Store<TState> {
   addAction<K extends string>(name: K, fn: (state: TState, ...args: any[]) => Partial<TState>): this {
     (this.actions as any)[name] = fn;
     return this;
+  }
+
+  /**
+   * Expose a bound action on the state object (and on the initial state, so
+   * `reset()` keeps it). Construction-time only: no notification is sent.
+   */
+  exposeAction(name: string, fn: (...args: any[]) => unknown): void {
+    if (name === '__proto__') return;
+    this.state = { ...this.state, [name]: fn };
+    this.initialState = { ...this.initialState, [name]: fn };
   }
 
   /** Get all actions. */
@@ -190,6 +216,8 @@ class StoreImpl<TState> implements Store<TState> {
 
   /** Notify listeners or queue if batching. */
   private notifyOrQueue(state: TState, prevState: TState): void {
+    this.version++;
+
     // Check if we're in a global batch context
     const inGlobalBatch = globalBatchContext.isBatching();
 
@@ -215,35 +243,64 @@ class StoreImpl<TState> implements Store<TState> {
     }
   }
 
-  /** Notify all listeners. */
+  /**
+   * Notify all listeners.
+   *
+   * Re-entrant updates (a listener calling setState) are queued and delivered
+   * after the current pass, so every listener sees changes in order and ends
+   * on the latest state.
+   */
   private notify(state: TState, prevState: TState): void {
+    this.notifyQueue.push({ state, prevState, version: this.version });
+    if (this.notifying) {
+      return;
+    }
+
+    this.notifying = true;
+    try {
+      let next: PendingNotification<TState> | undefined;
+      while ((next = this.notifyQueue.shift()) !== undefined) {
+        this.deliver(next);
+      }
+    } finally {
+      this.notifying = false;
+      this.notifyQueue = [];
+    }
+  }
+
+  /** Deliver one notification to plugins and listeners. */
+  private deliver({ state, prevState, version }: PendingNotification<TState>): void {
     // Notify state change listeners
     this.kernel.emitStateChange(state, prevState);
 
-    // Notify all-state listeners
-    for (const listener of this.listeners) {
+    // Notify all-state listeners. Iterate over a snapshot: listeners added
+    // during this pass wait for the next change, removed ones are skipped.
+    for (const subscription of Array.from(this.listeners)) {
+      if (!this.listeners.has(subscription) || subscription.since >= version) {
+        continue;
+      }
       try {
-        listener(state, prevState);
+        subscription.listener(state, prevState);
       } catch (error) {
         this.kernel.emitError(error as Error);
       }
     }
 
     // Notify selector listeners
-    for (const subscription of this.selectorSubscriptions.values()) {
-      const newValue = subscription.selector(state);
-
-      if (!subscription.equalityFn(newValue, subscription.value)) {
+    for (const subscription of Array.from(this.selectorSubscriptions)) {
+      if (!this.selectorSubscriptions.has(subscription)) {
+        continue;
+      }
+      try {
+        const newValue = subscription.selector(state);
+        if (subscription.equalityFn(newValue, subscription.value)) {
+          continue;
+        }
         const prevValue = subscription.value;
         subscription.value = newValue;
-
-        for (const listener of subscription.listeners) {
-          try {
-            listener(newValue, prevValue);
-          } catch (error) {
-            this.kernel.emitError(error as Error);
-          }
-        }
+        subscription.listener(newValue, prevValue);
+      } catch (error) {
+        this.kernel.emitError(error as Error);
       }
     }
   }
@@ -251,10 +308,14 @@ class StoreImpl<TState> implements Store<TState> {
   /** Flush pending notifications (end of batch). */
   flushNotifications(): void {
     if (this.pendingNotify) {
-      this.notify(this.queuedState!, this.queuedPrevState!);
+      const state = this.queuedState!;
+      const prevState = this.queuedPrevState!;
       this.pendingNotify = false;
       this.queuedState = null;
       this.queuedPrevState = null;
+      if (!this.destroyed) {
+        this.notify(state, prevState);
+      }
     }
   }
 
@@ -270,6 +331,21 @@ class StoreImpl<TState> implements Store<TState> {
       this.flushNotifications();
     }
   }
+}
+
+/**
+ * Drop an own `__proto__` key (e.g. from `JSON.parse`) so later clones and
+ * merges cannot turn it into a prototype change.
+ */
+function withoutProtoKey<T>(update: T): T {
+  if (update !== null && typeof update === 'object' && Object.prototype.hasOwnProperty.call(update, '__proto__')) {
+    const copy: Record<string, unknown> = {};
+    for (const key of Object.keys(update as object)) {
+      if (key !== '__proto__') copy[key] = (update as Record<string, unknown>)[key];
+    }
+    return copy as T;
+  }
+  return update;
 }
 
 /**
@@ -314,7 +390,7 @@ class StoreBuilderImpl<TState> implements StoreBuilder<TState> {
     }
   }
 
-  use<TPlugin extends Plugin<TState>>(plugin: TPlugin, options?: unknown): this {
+  use(plugin: Plugin<TState>, options?: unknown): this {
     this.store.use(plugin, options);
     return this;
   }
@@ -325,14 +401,14 @@ class StoreBuilderImpl<TState> implements StoreBuilder<TState> {
 
   action<K extends string>(
     name: K,
-    fn: (state: any, ...args: any[]) => Partial<any>
-  ): this {
+    fn: (state: any, ...args: any[]) => any
+  ): any {
     this.store.addAction(name, fn);
 
-    // Also create a wrapper method on the builder
-    (this as any)[name] = (...args: any[]) => {
-      const currentState = this.getState();
-      const result = fn(currentState, ...args);
+    // Bound wrapper: available as `store[name](...)` and `getState()[name](...)`.
+    // It calls `this.setState` dynamically so plugins that wrap setState apply.
+    const bound = (...args: any[]) => {
+      const result = fn(this.getState(), ...args);
       if (result instanceof Promise) {
         return result.then((partial) => {
           this.setState(partial);
@@ -342,6 +418,9 @@ class StoreBuilderImpl<TState> implements StoreBuilder<TState> {
       this.setState(result);
       return result;
     };
+    Object.defineProperty(bound, 'name', { value: name, configurable: true });
+    (this as any)[name] = bound;
+    this.store.exposeAction(name, bound);
 
     return this;
   }
@@ -405,54 +484,43 @@ class StoreBuilderImpl<TState> implements StoreBuilder<TState> {
  *   .action('increment', (state) => ({ count: state.count + 1 }));
  * ```
  */
-export function createStore<TState>(
+export function createStore<
+  TState,
+  TActions extends { [K in keyof TActions]: Action<TState, any[]> } = {}
+>(
   initialState: TState,
-  actions?: Actions<TState>
-): Store<TState> {
+  // The Record part gives `state` its type inside an object literal.
+  actions?: TActions & Record<string, Action<TState, any[]>>
+): CreatedStore<TState, TActions>;
+export function createStore<TState, TActions>(
+  initialState: TState,
+  actions?: TActions
+): CreatedStore<TState, TActions> {
   const kernel = createKernel({ name: 'store' });
 
   // Handle inline actions (properties starting with $)
-  const state: any = { ...initialState };
-  const extractedActions: Actions<TState> = {};
+  const state: any = {};
+  const extractedActions: Record<string, (...args: any[]) => any> = {};
 
-  for (const key in state) {
-    if (isFunction(state[key]) && key.startsWith('$')) {
-      extractedActions[key.substring(1)] = state[key];
-      delete state[key];
+  for (const key of Object.keys(initialState as object)) {
+    const value = (initialState as any)[key];
+    if (key === '__proto__') continue;
+    if (isFunction(value) && key.startsWith('$')) {
+      extractedActions[key.substring(1)] = value as (...args: any[]) => any;
+    } else {
+      state[key] = value;
     }
   }
 
   // Merge with provided actions
-  const allActions = { ...extractedActions, ...actions };
+  const allActions: Record<string, (...args: any[]) => any> = { ...extractedActions, ...(actions as any) };
 
   // Create builder for fluent API or regular store
   const builder = new StoreBuilderImpl<TState>(state as TState, kernel);
 
-  // Add actions if provided
-  if (allActions) {
-    for (const [name, fn] of Object.entries(allActions)) {
-      // Cast to proper type - Actions can return Promise but we handle that separately
-      builder.addAction(name, fn as any);
-    }
-  }
-
-  // Wrap actions to work with state
-  const actionList = builder.getActions();
-
-  for (const [name, fn] of Object.entries(actionList)) {
-    (builder as any)[name] = (...args: any[]) => {
-      const currentState = builder.getState();
-      // Call the action with state and args
-      const result = (fn as any)(currentState, ...args);
-      if (result instanceof Promise) {
-        return result.then((partial) => {
-          builder.setState(partial);
-          return partial;
-        });
-      }
-      builder.setState(result);
-      return result;
-    };
+  // Bind every action: callable as store.name(...) and getState().name(...)
+  for (const [name, fn] of Object.entries(allActions)) {
+    builder.action(name, fn);
   }
 
   // Initialize plugins
@@ -494,36 +562,7 @@ export function createStore<TState>(
       return false;
       /* c8 ignore stop */
     },
-  }) as Store<TState>;
-}
-
-/**
- * Batch multiple state updates into a single notification.
- *
- * @param fn - Function containing state updates
- * @returns The return value of fn
- *
- * @example
- * ```typescript
- * import { batch } from '@oxog/state';
- *
- * // Without batch - 3 re-renders
- * store.setState({ a: 1 });
- * store.setState({ b: 2 });
- * store.setState({ c: 3 });
- *
- * // With batch - 1 re-render
- * batch(() => {
- *   store.setState({ a: 1 });
- *   store.setState({ b: 2 });
- *   store.setState({ c: 3 });
- * });
- * ```
- */
-export function batch<T>(fn: () => T): T {
-  // This is a placeholder - in real implementation, we'd need to track which store
-  // For now, batch happens per-store
-  return fn();
+  }) as unknown as CreatedStore<TState, TActions>;
 }
 
 // Export for testing

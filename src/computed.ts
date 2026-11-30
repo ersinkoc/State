@@ -10,10 +10,10 @@ import { shallowEqual } from './utils/index.js';
 /**
  * Options for computed values.
  *
- * @typeParam T - The store state type
+ * @typeParam _TState - The store state type (unused, kept for compatibility)
  * @typeParam U - The computed value type
  */
-export interface ComputedOptions<T, U> {
+export interface ComputedOptions<_TState, U> {
   /** Custom equality for caching */
   equals?: EqualityFn<U>;
   /** Lazy evaluation (only compute when accessed) */
@@ -90,6 +90,10 @@ export function computed<TState, TComputed>(
   // Cache storage
   const cache: CacheEntry<TState, TComputed>[] = [];
   let currentValue: TComputed | undefined;
+  // Last value delivered to listeners
+  let notifiedValue: TComputed | undefined;
+  // State the current value was computed from
+  let computedFrom: TState | undefined;
   let isInitialized = false;
   let isDestroyed = false;
 
@@ -100,11 +104,9 @@ export function computed<TState, TComputed>(
   let unsubscribe: (() => void) | null = null;
 
   /**
-   * Compute and cache the value.
+   * Compute value from state, using cache if possible.
    */
-  const compute = (): TComputed => {
-    const state = store.getState();
-
+  const compute = (state: TState): TComputed => {
     // Check cache
     for (const entry of cache) {
       if (entry.input === state || shallowEqual(entry.input, state)) {
@@ -127,32 +129,52 @@ export function computed<TState, TComputed>(
   };
 
   /**
-   * Initialize computed value and subscription.
+   * Bring the current value up to date with the store. Reads are always
+   * fresh, even before this computed's own store listener has run (e.g. from
+   * another listener or from a combined computed).
+   */
+  const refresh = (): void => {
+    const state = store.getState();
+    if (isInitialized && state === computedFrom) return;
+    const newValue = compute(state);
+    if (!isInitialized || !equals(newValue, currentValue as TComputed)) {
+      currentValue = newValue;
+    }
+    computedFrom = state;
+  };
+
+  /**
+   * Notify listeners if the value changed since the last notification.
+   */
+  const emit = (): void => {
+    const prevValue = notifiedValue as TComputed;
+    const value = currentValue as TComputed;
+    if (equals(value, prevValue)) return;
+    notifiedValue = value;
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener(value, prevValue);
+      } catch (error) {
+        console.error('Computed listener error:', error);
+      }
+    }
+  };
+
+  /**
+   * Initialize the computed value.
    */
   const initialize = () => {
     if (isInitialized || isDestroyed) return;
-    isInitialized = true;
 
     // Compute initial value
-    currentValue = compute();
+    refresh();
+    isInitialized = true;
+    notifiedValue = currentValue;
 
     // Subscribe to store changes
-    unsubscribe = store.subscribe((state, prevState) => {
-      const prevValue = currentValue!;
-      const newValue = compute();
-
-      if (!equals(newValue, prevValue)) {
-        currentValue = newValue;
-
-        // Notify listeners
-        for (const listener of listeners) {
-          try {
-            listener(newValue, prevValue);
-          } catch (error) {
-            console.error('Computed listener error:', error);
-          }
-        }
-      }
+    unsubscribe = store.subscribe(() => {
+      refresh();
+      emit();
     });
   };
 
@@ -162,7 +184,7 @@ export function computed<TState, TComputed>(
   }
 
   /**
-   * Get the computed value.
+   * Get current computed value.
    */
   const get = (): TComputed => {
     if (isDestroyed) {
@@ -172,36 +194,33 @@ export function computed<TState, TComputed>(
     // Lazy initialization
     if (!isInitialized) {
       initialize();
+    } else {
+      refresh();
     }
 
     return currentValue!;
   };
 
   /**
-   * Invalidate cache and force recomputation.
+   * Force recomputation.
    */
   const invalidate = (): void => {
     if (isDestroyed) return;
 
     cache.length = 0;
     if (isInitialized) {
-      const prevValue = currentValue!;
-      currentValue = compute();
-
-      if (!equals(currentValue, prevValue)) {
-        for (const listener of listeners) {
-          try {
-            listener(currentValue, prevValue);
-          } catch (error) {
-            console.error('Computed listener error:', error);
-          }
-        }
+      const state = store.getState();
+      const newValue = compute(state);
+      computedFrom = state;
+      if (!equals(newValue, currentValue as TComputed)) {
+        currentValue = newValue;
       }
+      emit();
     }
   };
 
   /**
-   * Subscribe to value changes.
+   * Subscribe to computed value changes.
    */
   const subscribe = (
     listener: (value: TComputed, prevValue: TComputed) => void
@@ -222,14 +241,14 @@ export function computed<TState, TComputed>(
   };
 
   /**
-   * Get cache history.
+   * Get computation history (cached outputs).
    */
   const getHistory = (): TComputed[] => {
     return cache.map((entry) => entry.output);
   };
 
   /**
-   * Destroy computed value.
+   * Destroy the computed value.
    */
   const destroy = (): void => {
     if (isDestroyed) return;
@@ -243,6 +262,8 @@ export function computed<TState, TComputed>(
     listeners.clear();
     cache.length = 0;
     currentValue = undefined;
+    notifiedValue = undefined;
+    computedFrom = undefined;
   };
 
   // Create the computed function
@@ -298,31 +319,42 @@ export function combineComputed<TInputs extends Computed<any>[], TOutput>(
     return combiner(values);
   };
 
+  // Value last delivered to listeners
+  let notifiedValue: TOutput;
+
+  // Recompute from the (always fresh) inputs; keep the old reference when equal.
+  const refresh = (): void => {
+    const newValue = compute();
+    if (!equals(newValue, currentValue as TOutput)) {
+      currentValue = newValue;
+      cache.unshift(newValue);
+      while (cache.length > cacheSize) {
+        cache.pop();
+      }
+    }
+  };
+
   // Initialize
   currentValue = compute();
   cache.push(currentValue);
+  notifiedValue = currentValue;
 
   // Subscribe to all source computeds
   for (const computed of computeds) {
     const unsub = computed.subscribe(() => {
       if (isDestroyed) return;
 
-      const prevValue = currentValue!;
-      const newValue = compute();
+      refresh();
+      const prevValue = notifiedValue;
+      const value = currentValue as TOutput;
+      if (equals(value, prevValue)) return;
+      notifiedValue = value;
 
-      if (!equals(newValue, prevValue)) {
-        currentValue = newValue;
-        cache.unshift(newValue);
-        while (cache.length > cacheSize) {
-          cache.pop();
-        }
-
-        for (const listener of listeners) {
-          try {
-            listener(newValue, prevValue);
-          } catch (error) {
-            console.error('Combined computed listener error:', error);
-          }
+      for (const listener of Array.from(listeners)) {
+        try {
+          listener(value, prevValue);
+        } catch (error) {
+          console.error('Combined computed listener error:', error);
         }
       }
     });
@@ -333,6 +365,7 @@ export function combineComputed<TInputs extends Computed<any>[], TOutput>(
     if (isDestroyed) {
       throw new Error('Cannot access destroyed computed value');
     }
+    refresh();
     return currentValue!;
   };
 

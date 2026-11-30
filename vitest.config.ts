@@ -9,33 +9,17 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
+      include: ['src/**/*.ts'],
       exclude: [
-        'node_modules/',
-        'tests/',
-        'website/',
-        'examples/',
-        'dist/',
-        '*.config.*',
+        // type-only modules
         'src/plugins/types.ts',
         'src/types.ts',
-        // v1.2.0 new modules - coverage will be improved incrementally
-        'src/subscribe.ts',
-        'src/computed.ts',
-        'src/slices.ts',
-        'src/testing.ts',
-        'src/federation.ts',
-        'src/compat/**',
-        'src/plugins/logger.ts',
-        'src/plugins/effects.ts',
-        'src/plugins/validate.ts',
       ],
       thresholds: {
-        // Core modules maintain high coverage
-        // New v1.2.0 modules are excluded and coverage will be improved incrementally
-        lines: 40,
-        functions: 80,
-        branches: 90,
-        statements: 40,
+        lines: 95,
+        functions: 92,
+        branches: 93,
+        statements: 95,
       },
     },
   },

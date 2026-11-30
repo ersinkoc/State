@@ -30,14 +30,20 @@ export type EffectFn<T> = (
 export interface EffectUtils {
   /** Get current store state */
   getState: () => unknown;
-  /** Set store state */
+  /**
+   * Set store state. Ignored once this run is no longer active (superseded
+   * by a newer run, cancelled, or the store was destroyed), so a slow earlier
+   * run cannot overwrite the result of a later one.
+   */
   setState: (partial: any) => void;
-  /** Check if effect is still active (not cancelled) */
+  /** Check if this run is still active (not superseded, cancelled or destroyed) */
   isActive: () => boolean;
-  /** Cancel this effect */
+  /** Cancel this run */
   cancel: () => void;
-  /** Run a callback only if effect is active */
+  /** Run a callback only if this run is active */
   onlyIfActive: <T>(fn: () => T) => T | undefined;
+  /** Aborted when this run is superseded, cancelled or the store is destroyed (pass it to fetch). */
+  signal: AbortSignal;
 }
 
 /**
@@ -138,6 +144,7 @@ function createDebounced<T extends (...args: any[]) => any>(
  */
 export function effects<TState>(options: EffectsOptions<TState>): Plugin<TState> {
   const { effects: effectDefs, onError } = options;
+  let destroyAll: (() => void) | null = null;
 
   return {
     name: 'effects',
@@ -145,7 +152,15 @@ export function effects<TState>(options: EffectsOptions<TState>): Plugin<TState>
 
     install(store: Store<TState>) {
       const cleanups: (() => void)[] = [];
-      const effectCleanups = new Map<number, EffectCleanup>();
+      let destroyed = false;
+
+      const report = (error: unknown, name?: string) => {
+        if (onError) {
+          onError(error as Error, name);
+        } else {
+          console.error(`Effect error${name ? ` in '${name}'` : ''}:`, error);
+        }
+      };
 
       // Set up each effect
       for (let i = 0; i < effectDefs.length; i++) {
@@ -161,80 +176,97 @@ export function effects<TState>(options: EffectsOptions<TState>): Plugin<TState>
           name,
         } = def;
 
-        let isActive = true;
-        let prevValue: any = selector(store.getState());
+        // The run whose result counts; older runs become inactive.
+        let currentRun: { active: boolean; controller: AbortController } | null = null;
+        let currentCleanup: EffectCleanup | null = null;
 
-        // Create effect utilities
-        const createUtils = (): EffectUtils => ({
-          getState: () => store.getState(),
-          setState: (partial) => store.setState(partial),
-          isActive: () => isActive,
-          cancel: () => {
-            isActive = false;
-          },
-          onlyIfActive: <T>(fn: () => T): T | undefined => {
-            if (isActive) {
-              return fn();
-            }
-            return undefined;
-          },
-        });
+        const runCleanup = (cleanup: EffectCleanup | null) => {
+          if (!cleanup) return;
+          try {
+            cleanup();
+          } catch (error) {
+            report(error, name);
+          }
+        };
+
+        const deactivate = (run: { active: boolean; controller: AbortController } | null) => {
+          if (run && run.active) {
+            run.active = false;
+            run.controller.abort();
+          }
+        };
 
         // Run effect function
         const runEffect = async (value: any, prev: any) => {
-          // Clean up previous effect if any
-          const prevCleanup = effectCleanups.get(i);
-          if (prevCleanup) {
-            try {
-              prevCleanup();
-            } catch (e) {
-              // Ignore cleanup errors
-            }
-            effectCleanups.delete(i);
-          }
+          if (destroyed) return;
 
-          // Reset active flag
-          isActive = true;
+          // Supersede the previous run and clean it up
+          deactivate(currentRun);
+          const previousCleanup = currentCleanup;
+          currentCleanup = null;
+          runCleanup(previousCleanup);
+
+          const run = { active: true, controller: new AbortController() };
+          currentRun = run;
+
+          const utils: EffectUtils = {
+            getState: () => store.getState(),
+            setState: (partial) => {
+              if (run.active) store.setState(partial);
+            },
+            isActive: () => run.active,
+            cancel: () => deactivate(run),
+            onlyIfActive: <T>(fn: () => T): T | undefined => (run.active ? fn() : undefined),
+            signal: run.controller.signal,
+          };
+
+          const settle = (result: void | EffectCleanup) => {
+            if (typeof result !== 'function') return;
+            if (run.active) {
+              currentCleanup = result;
+            } else {
+              // The run was superseded while it was pending: clean up now.
+              runCleanup(result);
+            }
+          };
+          const fail = (error: unknown) => {
+            // An abort caused by superseding/cancelling the run is expected.
+            if (!(run.controller.signal.aborted && (error as Error)?.name === 'AbortError')) {
+              report(error, name);
+            }
+          };
 
           try {
-            const result = effect(value, prev, createUtils());
-
-            // Handle async effects
+            const result = effect(value, prev, utils);
             if (result instanceof Promise) {
-              const cleanup = await result;
-              if (cleanup && isActive) {
-                effectCleanups.set(i, cleanup);
+              try {
+                settle(await result);
+              } catch (error) {
+                fail(error);
               }
-            } else if (result) {
-              effectCleanups.set(i, result);
+            } else {
+              settle(result);
             }
           } catch (error) {
-            if (onError) {
-              onError(error as Error, name);
-            } else {
-              console.error(`Effect error${name ? ` in '${name}'` : ''}:`, error);
-            }
+            fail(error);
           }
         };
 
         // Wrap with debounce if needed
-        const effectFn = debounce && debounce > 0
-          ? createDebounced(runEffect, debounce)
-          : runEffect;
+        const debounced = debounce && debounce > 0 ? createDebounced(runEffect, debounce) : null;
+        const effectFn = debounced ?? runEffect;
 
         // Fire immediately if requested
         if (fireImmediately) {
-          effectFn(prevValue, prevValue);
+          const initial = selector(store.getState());
+          void effectFn(initial, initial);
         }
 
         // Subscribe to changes
         const unsubscribe = store.subscribe(
           selector,
           (value, prev) => {
-            if (!equalityFn(value, prev)) {
-              prevValue = value;
-              effectFn(value, prev);
-            }
+            void effectFn(value, prev);
           },
           equalityFn
         );
@@ -242,34 +274,29 @@ export function effects<TState>(options: EffectsOptions<TState>): Plugin<TState>
         // Track cleanup
         cleanups.push(() => {
           unsubscribe();
-          isActive = false;
-
-          // Cancel debounced function
-          if ('cancel' in effectFn) {
-            (effectFn as any).cancel();
-          }
-
-          // Run cleanup
-          const cleanup = effectCleanups.get(i);
-          if (cleanup) {
-            try {
-              cleanup();
-            } catch {
-              // Ignore
-            }
-          }
+          debounced?.cancel();
+          deactivate(currentRun);
+          const cleanup = currentCleanup;
+          currentCleanup = null;
+          runCleanup(cleanup);
         });
       }
 
-      // Store cleanup function for onDestroy
-      (store as any).__effectsCleanup = () => {
+      destroyAll = () => {
+        if (destroyed) return;
+        destroyed = true;
         for (const cleanup of cleanups) {
           cleanup();
         }
-        effectCleanups.clear();
       };
+
+      // Kept for backwards compatibility: stops every effect of this plugin.
+      (store as any).__effectsCleanup = destroyAll;
     },
 
+    onDestroy() {
+      destroyAll?.();
+    },
   };
 }
 

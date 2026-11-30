@@ -230,19 +230,19 @@ export function subscribeWithOptions<TState, TSelected>(
  * );
  * ```
  */
-export function createSubscriber<TState>(
+export function createSubscriber<TState = any>(
   defaultOptions: SubscribeOptions<TState, any> = {}
-): <TSelected>(
-  store: Store<TState>,
-  selector: Selector<TState, TSelected>,
+): <S extends TState, TSelected>(
+  store: Store<S>,
+  selector: Selector<S, TSelected>,
   listener: Listener<TSelected>,
-  options?: SubscribeOptions<TState, TSelected>
+  options?: SubscribeOptions<S, TSelected>
 ) => () => void {
-  return <TSelected>(
-    store: Store<TState>,
-    selector: Selector<TState, TSelected>,
+  return <S extends TState, TSelected>(
+    store: Store<S>,
+    selector: Selector<S, TSelected>,
     listener: Listener<TSelected>,
-    options: SubscribeOptions<TState, TSelected> = {}
+    options: SubscribeOptions<S, TSelected> = {}
   ) => {
     return subscribeWithOptions(store, selector, listener, {
       ...defaultOptions,
@@ -350,8 +350,12 @@ export function subscribeOnce<TState, TSelected>(
   options: SubscribeOptions<TState, TSelected> = {}
 ): () => void {
   let unsubscribe: (() => void) | null = null;
+  let fired = false;
 
   const onceListener: Listener<TSelected> = (value, prevValue) => {
+    // `fireImmediately` calls this before `unsubscribe` exists.
+    if (fired) return;
+    fired = true;
     listener(value, prevValue);
     if (unsubscribe) {
       unsubscribe();
@@ -359,5 +363,8 @@ export function subscribeOnce<TState, TSelected>(
   };
 
   unsubscribe = subscribeWithOptions(store, selector, onceListener, options);
+  if (fired) {
+    unsubscribe();
+  }
   return unsubscribe;
 }

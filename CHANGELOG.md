@@ -5,6 +5,97 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-11-30
+
+### Fixed
+
+- `batch()` exported from the package was a placeholder that ran the function
+  without batching; it now delivers a single notification per store.
+- Actions (inline `$name`, the separate `actions` object, and `.action()`) are
+  now available on the state as documented: `store.getState().increment()`
+  and `useStore(store, (s) => s.increment)` work (previously `undefined`).
+- A `setState` called from a listener is delivered after the current
+  notification pass: listeners no longer receive an older state after a newer
+  one, and selector listeners end on the latest value.
+- A selector or equality function that throws no longer aborts `setState`
+  and skips the remaining listeners; the error is reported like a listener
+  error.
+- Selector subscriptions that use the same selector function no longer share
+  one entry: each keeps its own equality function and previous value.
+- Listeners added during a notification are first called for the next change.
+- Prototype pollution: `__proto__` keys in persisted data, `merge()`,
+  `deepMerge`, `deepClone` and `setState` can no longer change the prototype of
+  the state object.
+- persist: write errors from the default `localStorage`/`sessionStorage`
+  storage (for example a full quota) are reported through `onPersistError` /
+  `console.error` instead of being silently ignored.
+- immer / `produce`: changes to nested objects were lost, array methods such
+  as `push` mutated the original state, and the plugin ignored updaters that
+  return a partial state. `produce` is now copy-on-write with structural
+  sharing and never mutates its input.
+- sync: local changes were never broadcast to other tabs (only the initial
+  state was). Changes are now broadcast, without echo loops; action functions
+  are left out of messages so `postMessage` does not fail.
+- effects: a superseded async run could overwrite the result of a newer run
+  (`isActive()` returned `true` for every run). Each run now has its own
+  active flag and `AbortSignal`; writes from inactive runs are ignored, cleanup
+  returned by a superseded async run is called, and effect cleanups and
+  pending debounced runs are cleaned up when the store is destroyed.
+- devtools: time travel jumped to the wrong state (off by one) and sent the
+  jump back to DevTools as a new action; it now applies the state DevTools
+  sends, and unsubscribes on destroy.
+- history: `undo()`/`redo()` inside `batch()` was recorded as a new change.
+- computed: reading a computed value from another store listener could return
+  a stale value, and `combineComputed` emitted inconsistent intermediate values
+  (diamond glitch).
+- selector plugin: `getState()` returned the same object forever (so
+  `useStore(store)` never re-rendered) and an object without enumerable keys.
+- `resetSlices(store, ...names)` reset the whole store; it now resets only the
+  named slices of stores built with `combineSlices`/`extendStore`.
+- `subscribeOnce` with `fireImmediately` fired twice.
+- React: `useStore` with a selector that returns a new object/array caused an
+  infinite render loop ("Maximum update depth exceeded"); the equality
+  function is now used to keep the previous selection. `useCreateStore` no
+  longer destroys its store under StrictMode's simulated unmount.
+  `useTransientSubscribe` no longer resubscribes on every render.
+- The IIFE/CDN build (`dist/iife/index.global.js`) bundled a development copy
+  of React and failed to load in browsers (`process is not defined`); it now
+  uses the global `React` when present.
+- Types: separate actions are typed from the state (`(state, ...args)` gets
+  the state type, bound actions keep their argument types), actions with
+  arguments are accepted, `createStore<State, Actions>` works with interfaces,
+  plugin factories (`effects`, `logger`, `selector`, `validate`, ...) infer the
+  state type from `store.use(...)`, `combineSlices` returns the combined state
+  instead of a union, `deepMerge` accepts new keys, and validator helpers
+  return `ValidationResult`.
+
+### Added
+
+- `EffectUtils.signal` (an `AbortSignal` per effect run), as described in the
+  README.
+- `federation.subscribeStore(name, listener)`, as described in the README.
+- `"./package.json"` export.
+
+### Changed
+
+- `getState()` now includes the bound action functions of stores created with
+  actions. Code that deep-compares or serializes the whole state may see the
+  extra function properties (`JSON.stringify` and persist skip them).
+- An action (or `setState` updater) that returns `undefined` no longer
+  triggers a notification.
+- The exported `sessionStorage` adapter's `setItem` now throws storage errors
+  instead of ignoring them (persist reports them).
+- `useCreateStore` destroys its store in a microtask after unmount.
+- Effects: `setState` from a superseded or cancelled run is ignored.
+- The README examples were rewritten to match the actual API (slices,
+  computed values, effects, validate, logger, testing utilities, async
+  actions, TypeScript); the core bundle size claim was corrected to about
+  3 KB gzipped.
+- Tooling: working ESLint configuration for `src` and `tests`, test files are
+  type-checked, coverage now covers every source module with enforced
+  thresholds, a packaging check (`npm run test:package`) and CI were added.
+  Publishing happens from the manual `publish.yml` workflow.
+
 ## [1.2.0] - 2026-01-08
 
 ### Added

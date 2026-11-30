@@ -8,17 +8,19 @@
  * import { createStore, selector } from '@oxog/state';
  *
  * const store = createStore({
- *   items: [],
+ *   items: [] as { status: string }[],
  *   filter: 'all',
+ *   filteredItems: [] as { status: string }[],
+ *   itemCount: 0,
  * })
  * .use(selector({
- *   // Computed: filtered items
- *   filteredItems: (state) => {
- *     if (state.filter === 'all') return state.items;
- *     return state.items.filter((item: any) => item.status === state.filter);
+ *   selectors: {
+ *     // Computed: filtered items
+ *     filteredItems: (state) =>
+ *       state.filter === 'all' ? state.items : state.items.filter((item) => item.status === state.filter),
+ *     // Computed: item count
+ *     itemCount: (state) => state.items.length,
  *   },
- *   // Computed: item count
- *   itemCount: (state) => state.items.length,
  * }));
  *
  * // Access computed values
@@ -67,42 +69,53 @@ export function selector<TState>(options: SelectorOptions<TState>): Plugin<TStat
       // Save original getState before overriding
       const originalGetState = store.getState.bind(store);
 
-      // Cache for computed values
-      const cache = new Map<string, { value: any; state: any }>();
+      // One snapshot per state: a new state gets a new snapshot (so
+      // useSyncExternalStore and equality checks see the change), the same
+      // state returns the same snapshot.
+      let lastState: TState | undefined;
+      let lastSnapshot: TState | undefined;
 
-      // Computed state proxy
-      const computedState = new Proxy({} as object, {
-        get(_, prop: string) {
-          const selectorFn = selectors[prop as keyof TState];
-
-          if (selectorFn) {
-            const currentState = originalGetState();
-            const cacheKey = prop;
-
-            // Check cache
-            const cached = cache.get(cacheKey);
-            if (cached && cached.state === currentState) {
-              return cached.value;
+      const createSnapshot = (state: TState): TState => {
+        if (state === null || typeof state !== 'object') return state;
+        const cache = new Map<PropertyKey, unknown>();
+        return new Proxy(state as unknown as object, {
+          get(target, prop, receiver) {
+            const selectorFn = Object.prototype.hasOwnProperty.call(selectors, prop)
+              ? selectors[prop as keyof TState]
+              : undefined;
+            if (selectorFn) {
+              if (!cache.has(prop)) {
+                cache.set(prop, selectorFn(state));
+              }
+              return cache.get(prop);
             }
+            return Reflect.get(target, prop, receiver);
+          },
+          getOwnPropertyDescriptor(target, prop) {
+            const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
+            const selectorFn = Object.prototype.hasOwnProperty.call(selectors, prop)
+              ? selectors[prop as keyof TState]
+              : undefined;
+            if (descriptor && selectorFn && 'value' in descriptor && descriptor.configurable) {
+              if (!cache.has(prop)) {
+                cache.set(prop, selectorFn(state));
+              }
+              return { ...descriptor, value: cache.get(prop) };
+            }
+            return descriptor;
+          },
+        }) as TState;
+      };
 
-            // Compute value
-            const value = selectorFn(currentState);
-            cache.set(cacheKey, { value, state: currentState });
-            return value;
-          }
-
-          // Return regular state value
-          return (originalGetState() as any)[prop];
-        },
-      }) as TState;
-
-      // Override getState to return computed state proxy
-      store.getState = () => computedState;
-
-      // Clear cache on state change
-      store.subscribe(() => {
-        cache.clear();
-      });
+      // Override getState to return the computed snapshot
+      store.getState = () => {
+        const state = originalGetState();
+        if (state !== lastState || lastSnapshot === undefined) {
+          lastState = state;
+          lastSnapshot = createSnapshot(state);
+        }
+        return lastSnapshot;
+      };
     },
   };
 }

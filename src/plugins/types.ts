@@ -2,7 +2,7 @@
  * Plugin-specific types and interfaces.
  */
 
-import type { Store, Plugin } from '../types.js';
+import type { Store } from '../types.js';
 
 /**
  * Persist plugin options.

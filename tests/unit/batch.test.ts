@@ -174,7 +174,7 @@ describe('batch-context error handling', () => {
       context.batch(store, () => {
         throw new Error('Error');
       });
-    } catch (e) {
+    } catch {
       // Expected
     }
 

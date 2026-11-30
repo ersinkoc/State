@@ -52,11 +52,9 @@ const defaultStorage: StorageLike = {
   setItem: (key: string, value: string): void => {
     /* c8 ignore next */
     if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(key, value);
-    } catch {
-      // Ignore storage errors
-    }
+    // Errors (QuotaExceededError, SecurityError) propagate to the persist
+    // plugin, which reports them through onPersistError / console.error.
+    window.localStorage.setItem(key, value);
   },
   /* c8 ignore next 3 */
   removeItem: (): void => {
@@ -80,11 +78,8 @@ export const sessionStorage: StorageLike = {
   setItem: (key: string, value: string): void => {
     /* c8 ignore next */
     if (typeof window === 'undefined') return;
-    try {
-      window.sessionStorage.setItem(key, value);
-    } catch {
-      // Ignore storage errors
-    }
+    // Errors propagate so the persist plugin can report them.
+    window.sessionStorage.setItem(key, value);
   },
   removeItem: (key: string): void => {
     /* c8 ignore next */

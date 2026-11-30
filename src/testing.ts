@@ -7,7 +7,7 @@
  * @module testing
  */
 
-import type { Store, Selector, EqualityFn } from './types.js';
+import type { Store, Selector } from './types.js';
 import { createStore } from './store.js';
 import { shallowEqual } from './utils/index.js';
 
@@ -341,7 +341,7 @@ export function createTestStore<TState>(
 ): TestStore<TState> {
   const { initialState, spy: enableSpy = true } = options;
 
-  const store = createStore(initialState);
+  const store = createStore(initialState) as unknown as Store<TState>;
   const spy = enableSpy ? spyOnStore(store) : undefined;
   const assert = assertState(store);
 

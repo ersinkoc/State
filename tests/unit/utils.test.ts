@@ -332,7 +332,6 @@ describe('deepMerge - coverage tests', () => {
 
   it('should preserve Date objects in target', () => {
     const date1 = new Date('2024-01-01');
-    const date2 = new Date('2024-01-02');
     const target = { date: date1 };
     const source = { other: 1 };
 
@@ -378,7 +377,7 @@ describe('deepMerge - coverage tests', () => {
     const target = { nested: { items: [1] } };
     const source = { nested: { date, items: [2] } };
 
-    const result = deepMerge(target, source);
+    const result = deepMerge(target, source) as typeof target & typeof source;
 
     expect(result.nested.date).toEqual(date);
     expect(result.nested.items).toEqual([2]);

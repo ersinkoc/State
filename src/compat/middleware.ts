@@ -8,6 +8,7 @@
  */
 
 import type { Plugin, Store } from '../types.js';
+import { createStore } from '../store.js';
 
 /**
  * Middleware-style SetState function.
@@ -39,7 +40,7 @@ export interface MiddlewareStoreApi<T> {
 /**
  * State creator function for middleware pattern.
  */
-export type StateCreatorFn<T, Mps extends unknown[] = [], Mcs extends unknown[] = []> = (
+export type StateCreatorFn<T, _Mps extends unknown[] = [], _Mcs extends unknown[] = []> = (
   set: MiddlewareSetState<T>,
   get: MiddlewareGetState<T>,
   api: MiddlewareStoreApi<T>
@@ -118,7 +119,7 @@ export function toMiddlewareApi<T>(store: Store<T>): MiddlewareStoreApi<T> {
  */
 export function middlewareCompat<T>(
   middleware: MiddlewareFn<T>,
-  options?: Record<string, unknown>
+  _options?: Record<string, unknown>
 ): Plugin<T> {
   return {
     name: 'middleware-compat',
@@ -191,10 +192,7 @@ export function middlewareCompat<T>(
  */
 export function createWithMiddleware<T extends object>(
   creator: StateCreatorFn<T>
-): MiddlewareStoreApi<T> & { use: <U>(plugin: Plugin<T>) => MiddlewareStoreApi<T> } {
-  // Import createStore dynamically to avoid circular dependency
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { createStore } = require('../store.js');
+): MiddlewareStoreApi<T> & { use: (plugin: Plugin<T>) => MiddlewareStoreApi<T> } {
 
   // Create temporary state holder
   let currentState: T | null = null;
@@ -243,10 +241,10 @@ export function createWithMiddleware<T extends object>(
   currentState = creator(set, get, placeholderApi);
 
   // Create actual store
-  storeRef = createStore(currentState);
+  storeRef = createStore(currentState) as unknown as Store<T>;
 
   // Create full API
-  const api: MiddlewareStoreApi<T> & { use: <U>(plugin: Plugin<T>) => MiddlewareStoreApi<T> } = {
+  const api: MiddlewareStoreApi<T> & { use: (plugin: Plugin<T>) => MiddlewareStoreApi<T> } = {
     setState: (partial, replace) => {
       if (typeof partial === 'function') {
         const newPartial = partial(storeRef!.getState());

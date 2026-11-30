@@ -37,10 +37,10 @@ export type DeepPartial<T> = T extends object
  * });
  * ```
  */
-export type Action<TState, TArgs extends unknown[] = []> = (
+export type Action<TState, TArgs extends unknown[] = any[]> = (
   state: TState,
   ...args: TArgs
-) => Partial<TState> | Promise<Partial<TState>>;
+) => Partial<TState> | void | Promise<Partial<TState> | void>;
 
 /**
  * Collection of actions indexed by name.
@@ -55,7 +55,70 @@ export type Action<TState, TArgs extends unknown[] = []> = (
  * };
  * ```
  */
-export type Actions<TState> = Record<string, Action<TState>>;
+export type Actions<TState> = Record<string, Action<TState, any[]>>;
+
+/**
+ * The bound form of an action: the `state` argument is supplied by the store.
+ *
+ * @example
+ * ```typescript
+ * type Fn = BoundAction<(state: { n: number }, by: number) => { n: number }>;
+ * // (by: number) => { n: number }
+ * ```
+ */
+export type BoundAction<F> = F extends (state: any, ...args: infer A) => infer R
+  ? (...args: A) => R
+  : never;
+
+/**
+ * Bound versions of a map of actions.
+ */
+export type BoundActions<TActions> = {
+  [K in keyof TActions]: BoundAction<TActions[K]>;
+};
+
+/**
+ * Bound versions of the inline (`$`-prefixed) actions of an initial state,
+ * keyed without the `$` prefix.
+ */
+export type InlineActions<T> = {
+  [K in keyof T as K extends `$${infer Name}`
+    ? T[K] extends (...args: any[]) => any
+      ? Name
+      : never
+    : never]: BoundAction<T[K]>;
+};
+
+/**
+ * An initial state without its inline (`$`-prefixed) action functions.
+ */
+export type StateWithoutInlineActions<T> = [Extract<keyof T, `$${string}`>] extends [never]
+  ? T
+  : {
+      [K in keyof T as K extends `$${string}`
+        ? T[K] extends (...args: any[]) => any
+          ? never
+          : K
+        : K]: T[K];
+    };
+
+/**
+ * The state type of a store created from `initialState` and `actions`:
+ * data plus every bound action.
+ */
+export type StateWithActions<T, TActions = {}> = [Extract<keyof T, `$${string}`>] extends [never]
+  ? [keyof TActions] extends [never]
+    ? T
+    : T & BoundActions<TActions>
+  : StateWithoutInlineActions<T> & InlineActions<T> & BoundActions<TActions>;
+
+/**
+ * The store returned by `createStore`: the store API plus every bound action
+ * as a method.
+ */
+export type CreatedStore<T, TActions = {}> = StoreBuilder<StateWithActions<T, TActions>> &
+  InlineActions<T> &
+  BoundActions<TActions>;
 
 /**
  * Selector function to extract a slice of state.
@@ -282,7 +345,7 @@ export interface Store<TState> {
    * store.use(persist({ key: 'app' }));
    * ```
    */
-  use<TPlugin extends Plugin<TState>>(plugin: TPlugin, options?: unknown): this;
+  use(plugin: Plugin<TState>, options?: unknown): this;
   /** Destroy store and cleanup all resources */
   destroy(): void;
 }
@@ -307,10 +370,10 @@ export interface StoreBuilder<TState> extends Store<TState> {
    * @param fn - Action function
    * @returns The builder for chaining
    */
-  action<K extends string>(
+  action<K extends string, F extends Action<TState, any[]>>(
     name: K,
-    fn: Action<TState & Record<K, Action<TState>>>
-  ): this;
+    fn: F
+  ): this & { [P in K]: BoundAction<F> };
 }
 
 /**

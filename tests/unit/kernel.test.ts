@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { createKernel, Kernel } from '../../src/kernel.js';
+import { createKernel } from '../../src/kernel.js';
 import type { Plugin, Store } from '../../src/types.js';
 
 describe('Kernel', () => {
@@ -403,6 +403,6 @@ describe('Kernel - coverage tests', () => {
     kernel.destroy();
 
     // Listeners should be cleared
-    expect(kernel.eventBus.listeners.size).toBe(0);
+    expect((kernel.eventBus as unknown as { listeners: Map<string, unknown> }).listeners.size).toBe(0);
   });
 });

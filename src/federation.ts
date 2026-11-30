@@ -69,6 +69,12 @@ export interface Federation<Stores extends Record<string, Store<any>>> {
   /** Get a specific store */
   getStore<K extends keyof Stores>(name: K): Stores[K];
 
+  /** Subscribe to the changes of one member store. */
+  subscribeStore<K extends keyof Stores>(
+    name: K,
+    listener: (state: StoreState<Stores[K]>, prevState: StoreState<Stores[K]>) => void
+  ): () => void;
+
   /** Destroy federation and unsubscribe from all stores */
   destroy(): void;
 }
@@ -312,6 +318,19 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
 
     getStore<K extends keyof Stores>(storeName: K): Stores[K] {
       return stores[storeName];
+    },
+
+    subscribeStore<K extends keyof Stores>(
+      storeName: K,
+      listener: (state: StoreState<Stores[K]>, prevState: StoreState<Stores[K]>) => void
+    ): () => void {
+      const store = stores[storeName];
+      if (!store) {
+        throw new Error(`Unknown store '${String(storeName)}' in federation '${name}'`);
+      }
+      const unsubscribe = store.subscribe(listener);
+      unsubscribers.push(unsubscribe);
+      return unsubscribe;
     },
 
     destroy() {

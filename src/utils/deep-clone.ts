@@ -58,7 +58,9 @@ export function deepClone<T>(value: T, seen?: WeakMap<object, unknown>): T {
     const cloned = {} as T;
     seen.set(value, cloned);
     for (const key in value) {
-      if (Object.prototype.hasOwnProperty.call(value, key)) {
+      // An own "__proto__" key (e.g. from JSON.parse) would become a prototype
+      // change when assigned; skip it.
+      if (key !== '__proto__' && Object.prototype.hasOwnProperty.call(value, key)) {
         (cloned as any)[key] = deepClone((value as any)[key], seen);
       }
     }

@@ -72,7 +72,19 @@ export function sync<TState>(options: SyncOptions = {}): Plugin<TState> {
   const { channel = 'oxog-state' } = options;
   let broadcastChannel: BroadcastChannel | null = null;
   let currentStore: Store<TState> | null = null;
-  let isLocalUpdate = false;
+  let unsubscribe: (() => void) | null = null;
+  // True while a state received from another tab is applied, so it is not
+  // broadcast back (no echo loop).
+  let applyingRemote = false;
+
+  const broadcast = (state: TState, errorMessage: string) => {
+    if (!broadcastChannel) return;
+    try {
+      broadcastChannel.postMessage(toMessage(state));
+    } catch (error) {
+      console.error(errorMessage, error);
+    }
+  };
 
   return {
     name: 'sync',
@@ -91,43 +103,63 @@ export function sync<TState>(options: SyncOptions = {}): Plugin<TState> {
 
       // Listen for messages from other tabs
       broadcastChannel.onmessage = (event: MessageEvent) => {
-        if (!isLocalUpdate) {
-          try {
-            // Apply the remote state update
-            store.setState(event.data as any);
-          } catch (error) {
-            console.error('Error applying sync state:', error);
-          }
+        if (!currentStore) return;
+        applyingRemote = true;
+        try {
+          // Apply the remote state update
+          currentStore.setState(event.data as any);
+        } catch (error) {
+          console.error('Error applying sync state:', error);
+        } finally {
+          applyingRemote = false;
         }
       };
 
-      // Note: State change broadcasting happens via onInit
-      // Regular state changes don't need to be broadcast as they
-      // are synchronized through the BroadcastChannel onmessage handler
+      // Broadcast local changes to the other tabs
+      unsubscribe = store.subscribe((state) => {
+        if (!applyingRemote) {
+          broadcast(state, 'Error broadcasting state:');
+        }
+      });
     },
 
     onInit() {
       // Broadcast initial state to other tabs
-      if (broadcastChannel && currentStore) {
-        isLocalUpdate = true;
-        try {
-          broadcastChannel.postMessage(currentStore.getState());
-        } catch (error) {
-          console.error('Error broadcasting initial state:', error);
-        }
-        isLocalUpdate = false;
+      if (currentStore) {
+        broadcast(currentStore.getState(), 'Error broadcasting initial state:');
       }
     },
 
     onDestroy() {
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
+      }
       // Close the broadcast channel
       if (broadcastChannel) {
+        broadcastChannel.onmessage = null;
         broadcastChannel.close();
         broadcastChannel = null;
       }
       currentStore = null;
     },
   };
+}
+
+/**
+ * The data part of a state: functions (bound actions) cannot be cloned by
+ * `postMessage` and are left out.
+ */
+function toMessage<TState>(state: TState): unknown {
+  if (state === null || typeof state !== 'object') return state;
+  const data: Record<string, unknown> = {};
+  for (const key of Object.keys(state as object)) {
+    const value = (state as Record<string, unknown>)[key];
+    if (typeof value !== 'function') {
+      data[key] = value;
+    }
+  }
+  return data;
 }
 
 /**
@@ -154,6 +186,6 @@ export function triggerSync<TState>(store: Store<TState>, channel = 'oxog-state'
   }
 
   const broadcastChannel = new BroadcastChannel(channel);
-  broadcastChannel.postMessage(store.getState());
+  broadcastChannel.postMessage(toMessage(store.getState()));
   broadcastChannel.close();
 }

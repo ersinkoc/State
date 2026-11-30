@@ -136,7 +136,7 @@ describe('useCreateStore', () => {
     expect(result.current.getState()).toEqual({ count: 5 });
   });
 
-  it('should destroy store on unmount', () => {
+  it('should destroy store on unmount', async () => {
     const { result, unmount } = renderHook(() => useCreateStore({ count: 0 }));
 
     const store = result.current;
@@ -144,7 +144,8 @@ describe('useCreateStore', () => {
     // Unmount the hook
     unmount();
 
-    // Store should be destroyed
+    // Store should be destroyed (deferred by a microtask for StrictMode)
+    await Promise.resolve();
     expect(() => {
       if (store) store.getState();
     }).toThrow();
@@ -175,7 +176,7 @@ describe('useAction', () => {
       result.current();
     });
 
-    expect(store.getState()).toEqual({ count: 1 });
+    expect(store.getState()).toMatchObject({ count: 1 });
   });
 });
 
@@ -263,7 +264,7 @@ describe('useAction - coverage tests', () => {
       result.current();
     });
 
-    expect(store.getState()).toEqual({ count: 1 });
+    expect(store.getState()).toMatchObject({ count: 1 });
 
     // Change action
     rerender({ actionName: 'decrement' });
@@ -274,7 +275,7 @@ describe('useAction - coverage tests', () => {
       result.current();
     });
 
-    expect(store.getState()).toEqual({ count: 0 });
+    expect(store.getState()).toMatchObject({ count: 0 });
   });
 
   it('should update store ref in useAction when store changes', () => {
@@ -299,7 +300,7 @@ describe('useAction - coverage tests', () => {
       result.current();
     });
 
-    expect(store1.getState()).toEqual({ count: 1 });
+    expect(store1.getState()).toMatchObject({ count: 1 });
 
     rerender({ store: store2 });
 
@@ -307,7 +308,7 @@ describe('useAction - coverage tests', () => {
       result.current();
     });
 
-    expect(store2.getState()).toEqual({ count: 11 });
+    expect(store2.getState()).toMatchObject({ count: 11 });
   });
 });
 

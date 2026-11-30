@@ -21,7 +21,9 @@
 import type { DeepPartial } from '../types.js';
 import { deepClone } from './deep-clone.js';
 
-export function deepMerge<T>(target: T, source: Partial<T> | DeepPartial<T>): T {
+export function deepMerge<T>(target: T, source: Partial<T> | DeepPartial<T>): T;
+export function deepMerge<T, S extends object>(target: T, source: S): T & S;
+export function deepMerge<T>(target: T, source: unknown): T {
   if (source === null) {
     return target;
   }
@@ -33,7 +35,8 @@ export function deepMerge<T>(target: T, source: Partial<T> | DeepPartial<T>): T 
   const output = deepClone(target) as any;
 
   for (const key in source) {
-    if (Object.prototype.hasOwnProperty.call(source, key)) {
+    // Never merge "__proto__": assigning it would change the prototype.
+    if (key !== '__proto__' && Object.prototype.hasOwnProperty.call(source, key)) {
       const sourceValue = (source as any)[key];
       const targetValue = output[key];
 
@@ -45,6 +48,7 @@ export function deepMerge<T>(target: T, source: Partial<T> | DeepPartial<T>): T 
 
       // Both are plain objects (but not arrays) - recursively merge
       if (
+        Object.prototype.hasOwnProperty.call(output, key) &&
         sourceValue !== null &&
         typeof sourceValue === 'object' &&
         !Array.isArray(sourceValue) &&
@@ -54,7 +58,7 @@ export function deepMerge<T>(target: T, source: Partial<T> | DeepPartial<T>): T 
         !Array.isArray(targetValue) &&
         !(targetValue instanceof Date)
       ) {
-        output[key] = deepMerge(targetValue, sourceValue as any);
+        output[key] = deepMerge(targetValue, sourceValue as object);
       } else {
         // Replace with cloned value
         output[key] = cloneValue(sourceValue);
@@ -84,7 +88,7 @@ function cloneValue(value: unknown): unknown {
   if (value.constructor === Object) {
     const cloned: Record<string, unknown> = {};
     for (const key in value) {
-      if (Object.prototype.hasOwnProperty.call(value, key)) {
+      if (key !== '__proto__' && Object.prototype.hasOwnProperty.call(value, key)) {
         cloned[key] = cloneValue((value as any)[key]);
       }
     }

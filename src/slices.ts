@@ -6,14 +6,28 @@
 
 import type { Store } from './types.js';
 import { createStore } from './store.js';
+import { deepClone } from './utils/deep-clone.js';
+
+/**
+ * Initial data of each slice, per store, for resetSlices().
+ */
+const sliceRegistry = new WeakMap<object, Map<string, Record<string, unknown>>>();
+
+function registerSlice(store: object, name: string, data: Record<string, unknown>): void {
+  let slices = sliceRegistry.get(store);
+  if (!slices) {
+    slices = new Map();
+    sliceRegistry.set(store, slices);
+  }
+  slices.set(name, data);
+}
 
 /**
  * SetSlice function type for updating slice state.
  */
-export type SetSlice<TState> = {
-  (partial: Partial<TState>): void;
-  (updater: (state: TState) => Partial<TState>): void;
-};
+export type SetSlice<TState> = (
+  partial: Partial<TState> | ((state: TState) => Partial<TState>)
+) => void;
 
 /**
  * GetSlice function type for getting current state.
@@ -77,7 +91,7 @@ export interface SliceDefinition<TState, TSlice extends Partial<TState>> {
  * store.setUser({ name: 'John' });
  * ```
  */
-export function createSlice<TState, TSlice extends Partial<TState>>(
+export function createSlice<TState = any, TSlice extends Partial<TState> = Partial<TState>>(
   name: string,
   creator: SliceCreator<TState, TSlice>
 ): SliceDefinition<TState, TSlice> {
@@ -92,12 +106,16 @@ type InferSlice<T> = T extends SliceDefinition<any, infer S> ? S : never;
 /**
  * Combined state type from multiple slices.
  */
-type CombinedState<TSlices extends SliceDefinition<any, any>[]> = {
-  [K in keyof TSlices]: InferSlice<TSlices[K]>;
-}[number] extends infer U
-  ? U extends object
-    ? { [K in keyof U as U extends Record<K, any> ? K : never]: U[K] }
-    : never
+type UnionToIntersection<U> = (U extends unknown ? (value: U) => void : never) extends (
+  value: infer I
+) => void
+  ? I
+  : never;
+
+type CombinedState<TSlices extends SliceDefinition<any, any>[]> = UnionToIntersection<
+  { [K in keyof TSlices]: InferSlice<TSlices[K]> }[number]
+> extends infer I
+  ? { [K in keyof I]: I[K] }
   : never;
 
 /**
@@ -162,16 +180,20 @@ export function combineSlices<TSlices extends SliceDefinition<any, any>[]>(
   } as Store<any>;
 
   // Collect initial state and actions from all slices
+  const sliceData = new Map<string, Record<string, unknown>>();
   for (const slice of slices) {
     const sliceResult = slice.creator(set, get, placeholderStore);
+    const data: Record<string, unknown> = {};
 
     for (const [key, value] of Object.entries(sliceResult)) {
       if (typeof value === 'function') {
         actions[key] = value;
       } else {
         initialState[key] = value;
+        data[key] = value;
       }
     }
+    sliceData.set(slice.name, data);
   }
 
   // Create the actual store
@@ -197,6 +219,10 @@ export function combineSlices<TSlices extends SliceDefinition<any, any>[]>(
         actions[key] = value;
       }
     }
+  }
+
+  for (const [name, data] of sliceData) {
+    registerSlice(tempStore, name, data);
   }
 
   // Add actions to the store
@@ -234,7 +260,7 @@ export function createNamespacedSlice<TSlice extends Record<string, any>>(
     get: () => TSlice
   ) => TSlice
 ): SliceDefinition<Record<string, any>, Record<string, any>> {
-  return createSlice(namespace, (set, get, store) => {
+  return createSlice(namespace, (set, get) => {
     // Wrapper set that updates the namespaced state
     const namespacedSet = (partial: Partial<TSlice> | ((current: TSlice) => Partial<TSlice>)) => {
       const current = (get()[namespace] || {}) as TSlice;
@@ -309,6 +335,7 @@ export function extendStore<TState, TSlices extends SliceDefinition<TState & any
   // Process each slice
   for (const slice of slices) {
     const sliceResult = slice.creator(set, get, store as any);
+    const data: Record<string, unknown> = {};
 
     for (const [key, value] of Object.entries(sliceResult)) {
       if (typeof value === 'function') {
@@ -316,8 +343,10 @@ export function extendStore<TState, TSlices extends SliceDefinition<TState & any
       } else {
         // Merge initial state
         store.setState({ [key]: value } as any);
+        data[key] = value;
       }
     }
+    registerSlice(store, slice.name, data);
   }
 
   // Add actions to store
@@ -348,8 +377,24 @@ export function resetSlices<TState>(
   store: Store<TState>,
   ...sliceNames: string[]
 ): void {
-  // This requires storing initial state per slice
-  // For now, use store.reset() for full reset
-  console.warn('resetSlices: Use store.reset() to reset all state');
-  store.reset();
+  const slices = sliceRegistry.get(store);
+  if (!slices) {
+    // Not built with combineSlices/extendStore: slice boundaries are unknown.
+    console.warn('resetSlices: store was not created with combineSlices/extendStore; resetting all state');
+    store.reset();
+    return;
+  }
+
+  const update: Record<string, unknown> = {};
+  for (const name of sliceNames) {
+    const data = slices.get(name);
+    if (!data) {
+      console.warn(`resetSlices: unknown slice '${name}'`);
+      continue;
+    }
+    Object.assign(update, data);
+  }
+  if (Object.keys(update).length > 0) {
+    store.setState(deepClone(update) as Partial<TState>);
+  }
 }

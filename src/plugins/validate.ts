@@ -74,16 +74,29 @@ export type Schema<T> = ZodLikeSchema<T> | YupLikeSchema<T> | ValidatorFn<T>;
 export type ValidationTiming = 'change' | 'commit' | 'manual';
 
 /**
+ * Blocks inference from the schema, so the state type comes from the store
+ * (`store.use(validate(...))`) and `paths` stays typed with a Zod/Yup schema.
+ */
+type NoInferState<T> = [T][T extends any ? 0 : never];
+
+/**
  * Validation plugin options.
  */
 export interface ValidateOptions<T> {
   /** Schema to validate against (Zod, Yup, or custom function) */
-  schema: Schema<T>;
-  /** When to validate: 'change' (every setState), 'commit' (on batch commit), 'manual' (only when validate() called) */
+  schema: ZodLikeSchema<unknown> | YupLikeSchema<unknown> | ValidatorFn<NoInferState<T>>;
+  /**
+   * When to validate: 'change' (after every state change) or 'manual' (only
+   * when validate() is called). 'commit' is currently handled like 'manual'.
+   */
   on?: ValidationTiming;
   /** Callback when validation fails */
   onError?: (errors: ValidationError[]) => void;
-  /** Throw error on validation failure */
+  /**
+   * Make validate() throw on failure. Validation on change runs inside a
+   * store listener, so there the error is reported through the store's error
+   * handling (console.error / plugin onError) and the update is kept.
+   */
   throwOnError?: boolean;
   /** Only validate these paths (keys of state) */
   paths?: Array<keyof T>;
@@ -327,7 +340,7 @@ export function validate<TState>(
       // Validation function
       const doValidate = (): ValidationResult => {
         const state = store.getState();
-        const result = validateState(state, schema, paths);
+        const result = validateState(state, schema as Schema<TState>, paths);
 
         currentErrors = result.errors;
 
@@ -391,7 +404,7 @@ export function validate<TState>(
 export function createValidator<T>(
   predicate: (state: T) => boolean,
   message: string
-): ValidatorFn<T> {
+): (state: T) => ValidationResult {
   return (state: T): ValidationResult => {
     const valid = predicate(state);
     return {
@@ -420,7 +433,7 @@ export function createValidator<T>(
  */
 export function combineValidators<T>(
   ...validators: ValidatorFn<T>[]
-): ValidatorFn<T> {
+): (state: T) => ValidationResult {
   return (state: T): ValidationResult => {
     const allErrors: ValidationError[] = [];
 
@@ -469,7 +482,7 @@ export function createFieldValidator<T, K extends keyof T>(
   field: K,
   predicate: (value: T[K], state: T) => boolean,
   message: string
-): ValidatorFn<T> {
+): (state: T) => ValidationResult {
   return (state: T): ValidationResult => {
     const valid = predicate(state[field], state);
     return {

@@ -8,13 +8,14 @@ Zero-dependency reactive state management for any framework.
 
 ## Features
 
-- **Zero Dependencies** - No runtime dependencies, smaller bundle size
+- **Zero Dependencies** - No runtime dependencies (React is an optional peer for the hooks)
 - **Framework Agnostic** - Works with React, Vue, Svelte, or vanilla JS
-- **TypeScript Native** - Built with strict mode, full type inference
+- **TypeScript Native** - Built with strict mode; actions are typed from their definitions
 - **Plugin System** - Extend with persist, devtools, history, sync, logger, effects, validate
 - **Slices & Computed** - Modular state organization with derived values
 - **Store Federation** - Combine multiple stores for large applications
-- **Tiny Bundle** - Less than 2KB gzipped for core
+- **Small** - About 3 KB gzipped for the core store when tree-shaken
+- **ESM, CommonJS and a CDN build** - `import`, `require()` or `<script>` (`window.OxogState`)
 
 ## Installation
 
@@ -32,43 +33,65 @@ pnpm add @oxog/state
 
 ## Quick Start
 
-```typescript
+```tsx
 import { createStore, useStore } from '@oxog/state';
 
-// Create a store with state and actions
-const store = createStore({
-  count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-  $decrement: (state) => ({ count: state.count - 1 }),
-});
+// State plus actions. An action receives the current state (and any
+// arguments) and returns the part of the state to update.
+const store = createStore(
+  { count: 0 },
+  {
+    increment: (state) => ({ count: state.count + 1 }),
+    incrementBy: (state, by: number) => ({ count: state.count + by }),
+  }
+);
 
 // Use in React
 function Counter() {
   const count = useStore(store, (s) => s.count);
   const increment = useStore(store, (s) => s.increment);
 
-  return <button onClick={increment}>{count}</button>;
+  return <button onClick={() => increment()}>{count}</button>;
 }
 
 // Use in vanilla JS
 store.subscribe((state) => console.log(state.count));
-store.getState().increment();
+store.getState().increment(); // actions live on the state...
+store.incrementBy(5); // ...and on the store
 ```
 
 ## API Reference
 
 ### Core
 
-#### `createStore(initialState)`
+#### `createStore(initialState, actions?)`
 
-Creates a reactive store.
+Creates a reactive store. Actions can be defined in three ways; each one is
+bound to the store and available both as `store.name(...args)` and as
+`store.getState().name(...args)`.
 
 ```typescript
-const store = createStore({
+// Separate actions (recommended in TypeScript: `state` is typed automatically)
+const counter = createStore(
+  { count: 0 },
+  { increment: (state) => ({ count: state.count + 1 }) }
+);
+
+// Inline actions, prefixed with $ (the $ is dropped from the name)
+const inline = createStore({
   count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
+  $increment: (state: { count: number }) => ({ count: state.count + 1 }),
 });
+inline.increment();
+
+// Fluent builder
+const fluent = createStore({ count: 0 })
+  .action('increment', (state) => ({ count: state.count + 1 }));
+fluent.increment();
 ```
+
+An action that returns nothing (`undefined`) does not update the state or
+notify subscribers.
 
 #### `batch(fn)`
 
@@ -87,19 +110,31 @@ batch(() => {
 
 | Method | Description |
 |--------|-------------|
-| `getState()` | Get current state |
-| `setState(partial)` | Update state with partial object |
+| `getState()` | Get the current state |
+| `setState(partial)` | Shallow-merge a partial object (or the result of `(state) => partial`) |
 | `merge(partial)` | Deep merge state |
-| `reset()` | Reset to initial state |
-| `subscribe(listener, selector?)` | Subscribe to changes |
-| `use(plugin, options?)` | Add plugin |
-| `destroy()` | Cleanup store |
+| `reset()` | Reset to the initial state |
+| `subscribe(listener)` | Call `listener(state, prevState)` on every change |
+| `subscribe(selector, listener, equalityFn?)` | Call `listener(value, prevValue)` when the selected value changes (default equality: shallow) |
+| `use(plugin)` | Add a plugin |
+| `destroy()` | Clean up the store and its plugins |
+
+Notes on subscriber semantics:
+
+- A listener that throws is reported (`console.error('Store error:', …)` and the
+  plugins' `onError`) and does not stop the other listeners.
+- A `setState` called from inside a listener is delivered after the current
+  notification pass, so every listener sees the changes in order and ends on
+  the latest state.
+- A listener added during a notification is first called for the next change.
+- `getState()` returns the live state object. Treat it as read-only: mutating
+  it bypasses subscribers. Use `setState`, `merge` or the `immer` plugin.
 
 ### React Hooks
 
 #### `useStore(store, selector?, equalityFn?)`
 
-Subscribe to store state in React components.
+Subscribe to store state in React components (built on `useSyncExternalStore`).
 
 ```typescript
 // Full state
@@ -108,34 +143,35 @@ const state = useStore(store);
 // With selector
 const count = useStore(store, (s) => s.count);
 
-// With custom equality
-const user = useStore(store, (s) => s.user, deepEqual);
+// With custom equality: no re-render while the user id stays the same
+const user = useStore(store, (s) => s.user, (a, b) => a?.id === b?.id);
 ```
+
+Selectors may return new objects or arrays: the result is compared with the
+equality function (shallow by default) and the previous value is reused when
+equal, so this does not cause extra renders or render loops.
 
 #### `useShallow(selector)` <sup>v1.2</sup>
 
-Wrap selectors returning objects to use shallow equality comparison.
+Wrap selectors returning objects so the same reference is returned while the
+values are shallowly equal.
 
 ```typescript
 import { useStore, useShallow } from '@oxog/state';
 
-// Without useShallow - re-renders on any state change
-// const data = useStore(store, s => ({ a: s.a, b: s.b }));
-
-// With useShallow - only re-renders when values change
-const data = useStore(store, useShallow(s => ({ a: s.a, b: s.b })));
+const data = useStore(store, useShallow((s) => ({ a: s.a, b: s.b })));
 ```
 
 #### `useStoreSelector(store, selectors)` <sup>v1.2</sup>
 
-Select multiple values with independent subscriptions.
+Select multiple values with named selectors.
 
 ```typescript
 import { useStoreSelector } from '@oxog/state';
 
 const { userCount, totalRevenue } = useStoreSelector(store, {
-  userCount: s => s.users.length,
-  totalRevenue: s => s.orders.reduce((sum, o) => sum + o.total, 0),
+  userCount: (s) => s.users.length,
+  totalRevenue: (s) => s.orders.reduce((sum, o) => sum + o.total, 0),
 });
 ```
 
@@ -146,39 +182,34 @@ Get multiple actions with stable references.
 ```typescript
 import { useStoreActions } from '@oxog/state';
 
-const { increment, decrement, reset } = useStoreActions(
-  store,
-  'increment', 'decrement', 'reset'
-);
+const { increment, decrement } = useStoreActions(store, 'increment', 'decrement');
 ```
 
 #### `useSetState(store)` <sup>v1.2</sup>
 
 Get a stable setState function for partial updates.
 
-```typescript
+```tsx
 import { useSetState } from '@oxog/state';
 
 function Form() {
   const setState = useSetState(store);
 
-  return (
-    <input onChange={(e) => setState({ name: e.target.value })} />
-  );
+  return <input onChange={(e) => setState({ name: e.target.value })} />;
 }
 ```
 
-#### `useTransientSubscribe(store, selector, callback)` <sup>v1.2</sup>
+#### `useTransientSubscribe(store, selector, callback, equalityFn?)` <sup>v1.2</sup>
 
 Subscribe to state changes without causing re-renders.
 
-```typescript
+```tsx
 import { useTransientSubscribe } from '@oxog/state';
 
 function Analytics() {
   useTransientSubscribe(
     store,
-    s => s.pageViews,
+    (s) => s.pageViews,
     (views) => analytics.track('page_view', { count: views })
   );
 
@@ -188,12 +219,12 @@ function Analytics() {
 
 #### `useCreateStore(initialState)`
 
-Create a store scoped to component lifecycle.
+Create a store scoped to the component lifecycle.
 
 ```typescript
 function MyComponent() {
   const store = useCreateStore({ count: 0 });
-  // Store is destroyed when component unmounts
+  // The store is destroyed after the component unmounts (StrictMode safe)
 }
 ```
 
@@ -209,54 +240,63 @@ const increment = useAction(store, 'increment');
 
 ### Slices
 
-Organize state into modular, reusable slices.
+Organize state into modular slices. A slice creator receives `set` and `get`
+and returns state values and action functions.
 
 ```typescript
-import { createStore, createSlice } from '@oxog/state';
+import { createSlice, combineSlices, resetSlices } from '@oxog/state';
 
-const userSlice = createSlice('user', {
+const userSlice = createSlice('user', (set) => ({
   name: '',
   email: '',
-  $login: (state, name: string, email: string) => ({ name, email }),
-  $logout: () => ({ name: '', email: '' }),
-});
+  login: (name: string, email: string) => set({ name, email }),
+  logout: () => set({ name: '', email: '' }),
+}));
 
-const cartSlice = createSlice('cart', {
-  items: [],
-  $addItem: (state, item) => ({ items: [...state.items, item] }),
-});
+const cartSlice = createSlice('cart', (set, get) => ({
+  items: [] as string[],
+  addItem: (item: string) => set({ items: [...get().items, item] }),
+}));
 
-const store = createStore({
-  ...userSlice,
-  ...cartSlice,
-});
+const store = combineSlices(userSlice, cartSlice);
 
-// Access: store.getState().user.name
-// Action: store.getState().user.login('John', 'john@example.com')
+store.login('John', 'john@example.com');
+store.addItem('book');
+store.getState().name; // 'John'
+
+resetSlices(store, 'cart'); // resets only the cart slice
 ```
+
+`createNamespacedSlice(namespace, creator)` keeps a slice's state under
+`state[namespace]`; `extendStore(store, ...slices)` adds slices to an existing
+store.
 
 ### Computed Values
 
-Derive values from state with automatic memoization.
+Derive memoized values from a store.
 
 ```typescript
 import { createStore, computed } from '@oxog/state';
 
 const store = createStore({
   items: [{ price: 10, qty: 2 }, { price: 20, qty: 1 }],
-
-  totalItems: computed((state) =>
-    state.items.reduce((sum, i) => sum + i.qty, 0)
-  ),
-
-  totalPrice: computed((state) =>
-    state.items.reduce((sum, i) => sum + i.price * i.qty, 0)
-  ),
 });
 
-console.log(store.getState().totalItems); // 3
-console.log(store.getState().totalPrice); // 40
+const totalItems = computed(store, (state) =>
+  state.items.reduce((sum, i) => sum + i.qty, 0)
+);
+const totalPrice = computed(store, (state) =>
+  state.items.reduce((sum, i) => sum + i.price * i.qty, 0)
+);
+
+console.log(totalItems()); // 3
+console.log(totalPrice()); // 40
+totalPrice.subscribe((value, prev) => console.log(`total ${prev} -> ${value}`));
 ```
+
+Reading a computed value is always up to date, also from inside another
+store listener. `combineComputed([a, b], ([a, b]) => …)` derives from several
+computed values without observing a half-updated combination.
 
 ### Store Federation
 
@@ -266,7 +306,7 @@ Combine multiple stores into a unified interface.
 import { createStore, createFederation } from '@oxog/state';
 
 const userStore = createStore({ name: 'John' });
-const cartStore = createStore({ items: [] });
+const cartStore = createStore({ items: [] as string[] });
 const settingsStore = createStore({ theme: 'dark' });
 
 const federation = createFederation({
@@ -279,9 +319,14 @@ const federation = createFederation({
 const state = federation.getState();
 console.log(state.user.name, state.cart.items, state.settings.theme);
 
-// Subscribe to specific store
+// Subscribe to one store
 federation.subscribeStore('user', (userState) => {
   console.log('User changed:', userState);
+});
+
+// Subscribe to all stores
+federation.subscribe((state, prevState, changedStore) => {
+  console.log(`${String(changedStore)} changed`);
 });
 ```
 
@@ -289,68 +334,99 @@ federation.subscribeStore('user', (userState) => {
 
 ### Persist
 
-Persist state to localStorage with advanced options.
+Persist state to `localStorage` (the default) or any storage with
+`getItem`/`setItem`/`removeItem`.
 
 ```typescript
-import { persist } from '@oxog/state';
+import { createStore, persist } from '@oxog/state';
 
 const store = createStore({ count: 0, temp: '' })
   .use(persist({
     key: 'my-app',
     storage: localStorage,
-    // v1.2.0 options
     version: 1,
-    migrate: (state, version) => state,
+    migrate: (state, version) => state as { count: number; temp: string },
     partialize: (state) => ({ count: state.count }), // Only persist count
     writeDebounce: 100,
     onRehydrateStorage: (state) => console.log('Hydrated:', state),
+    onPersistError: (error) => console.warn('Could not save state', error),
   }));
 ```
 
+Hydration ignores `__proto__` keys in stored data, corrupt stored data is
+reported through `onPersistError` (or `console.error`) instead of throwing,
+and write errors such as a full storage quota are reported the same way.
+Without `window` (SSR) the default storage does nothing.
+
 ### DevTools
 
-Connect to Redux DevTools Extension.
+Connect to the Redux DevTools Extension. Without the extension the plugin does
+nothing.
 
 ```typescript
-import { devtools } from '@oxog/state';
+import { createStore, devtools } from '@oxog/state';
 
 const store = createStore({ count: 0 })
   .use(devtools({ name: 'My Store' }));
 ```
+
+Time travel (jump, commit, rollback, reset) applies the state DevTools sends.
 
 ### History
 
 Add undo/redo functionality.
 
 ```typescript
-import { history } from '@oxog/state';
+import { createStore, history, hasHistory } from '@oxog/state';
 
 const store = createStore({ count: 0 })
   .use(history({ limit: 50 }));
 
 store.setState({ count: 1 });
 store.setState({ count: 2 });
-store.undo(); // { count: 1 }
-store.redo(); // { count: 2 }
+if (hasHistory(store)) {
+  store.undo(); // { count: 1 }
+  store.redo(); // { count: 2 }
+}
 ```
 
 ### Sync
 
-Synchronize state across browser tabs.
+Synchronize state across browser tabs (BroadcastChannel). Every local change is
+sent to the other tabs; when the plugin is installed the current state is
+broadcast once. Action functions are not sent.
 
 ```typescript
-import { sync } from '@oxog/state';
+import { createStore, sync } from '@oxog/state';
 
 const store = createStore({ count: 0 })
   .use(sync({ channel: 'my-app' }));
 ```
+
+### Immer-style updates
+
+```typescript
+import { createStore, immer, produce } from '@oxog/state';
+
+const store = createStore({ todos: [{ text: 'a', done: false }] }).use(immer());
+
+// With the plugin, setState also accepts a recipe that mutates a draft
+// (in TypeScript, cast setState or use produce directly).
+store.setState(produce(store.getState(), (draft) => {
+  for (const todo of draft.todos) todo.done = true;
+  draft.todos.push({ text: 'b', done: false });
+}));
+```
+
+`produce` copies only what changed (untouched branches keep their identity) and
+never mutates the base state.
 
 ### Logger <sup>v1.2</sup>
 
 Development logging with diff, timestamps, and filtering.
 
 ```typescript
-import { logger } from '@oxog/state';
+import { createStore, logger } from '@oxog/state';
 
 const store = createStore({ count: 0 })
   .use(logger({
@@ -358,40 +434,49 @@ const store = createStore({ count: 0 })
     collapsed: true,
     diff: true,
     timestamp: true,
-    filter: (action, state) => state.count > 0,
+    filter: (state, prevState) => state.count > 0,
   }));
 ```
 
 ### Effects <sup>v1.2</sup>
 
-Reactive side effects with debounce and cleanup.
+Reactive side effects with debounce, cleanup and cancellation.
 
 ```typescript
-import { effects, createEffect } from '@oxog/state';
+import { createStore, effects, createEffect } from '@oxog/state';
 
 const store = createStore({
   searchTerm: '',
-  results: [],
+  results: [] as string[],
 })
 .use(effects({
-  search: createEffect(
-    (state) => state.searchTerm,
-    async (term, { setState, signal }) => {
-      const res = await fetch(`/api/search?q=${term}`, { signal });
-      const results = await res.json();
-      setState({ results });
-    },
-    { debounce: 300 }
-  ),
+  effects: [
+    createEffect(
+      'search',
+      (state) => state.searchTerm,
+      async (term, _prev, { setState, signal }) => {
+        const res = await fetch(`/api/search?q=${term}`, { signal });
+        const results = await res.json();
+        setState({ results });
+      },
+      { debounce: 300 }
+    ),
+  ],
 }));
 ```
+
+When the selected value changes again, the previous run becomes inactive: its
+`signal` is aborted, `isActive()` returns `false`, and its `setState` calls are
+ignored, so a slow earlier request cannot overwrite a newer result. Cleanup
+functions returned by an effect run before the next run and when the store is
+destroyed.
 
 ### Validate <sup>v1.2</sup>
 
 Schema-agnostic validation with Zod, Yup, or custom validators.
 
 ```typescript
-import { validate } from '@oxog/state';
+import { createStore, validate, type ValidationAPI } from '@oxog/state';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -402,64 +487,68 @@ const schema = z.object({
 const store = createStore({ email: '', age: 0 })
   .use(validate({
     schema,
-    timing: 'before',
-    rejectInvalid: true,
+    on: 'change', // validate after every change ('manual': only on validate())
     onError: (errors) => console.error(errors),
   }));
+
+const validation = store as typeof store & ValidationAPI;
+validation.validate(); // { valid, errors }
+validation.isValid();
 ```
+
+Validation runs after the state has changed; it reports errors but does not
+reject updates. `throwOnError: true` makes `validate()` throw.
 
 ## Async Actions
 
-Handle async operations with async actions.
+Actions can be async: the resolved partial state is applied.
 
 ```typescript
-const store = createStore({
-  data: null,
-  loading: false,
-  error: null,
-  $fetch: async (state, url: string) => {
-    store.setState({ loading: true, error: null });
-    try {
-      const res = await fetch(url);
-      const data = await res.json();
-      return { data, loading: false };
-    } catch (error) {
-      return { error, loading: false };
-    }
-  },
+const store = createStore({ data: null as unknown, loading: false, error: null as unknown });
+
+const api = store.action('fetch', async (_state, url: string) => {
+  store.setState({ loading: true, error: null });
+  try {
+    const res = await fetch(url);
+    return { data: await res.json(), loading: false };
+  } catch (error) {
+    return { error, loading: false };
+  }
 });
 
-await store.getState().fetch('/api/users');
+await api.fetch('/api/users'); // also available as store.getState().fetch(...)
 ```
+
+The `state` argument is the state when the action was called. If an async
+action can run concurrently, read `store.getState()` after `await`, or guard
+against out-of-order results (the `effects` plugin does this for you).
 
 ## TypeScript
 
-Full TypeScript support with type inference.
+Types are inferred from the initial state and the actions.
 
 ```typescript
-import { createStore, createSlice, InferSliceState } from '@oxog/state';
+import { createStore, type Store } from '@oxog/state';
 
-// Type inference from slices
-const counterSlice = createSlice('counter', {
-  count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-});
+interface User {
+  id: number;
+  name: string;
+}
 
-type CounterState = InferSliceState<typeof counterSlice>;
-// { counter: { count: number } }
-
-// Explicit types
 interface State {
   count: number;
   user: User | null;
 }
 
-const store = createStore<State>({
-  count: 0,
-  user: null,
-  $increment: (s) => ({ count: s.count + 1 }),
-  $setUser: (s, user: User) => ({ user }),
+const initialState: State = { count: 0, user: null };
+
+const store = createStore(initialState, {
+  increment: (s) => ({ count: s.count + 1 }),
+  setUser: (_s, user: User) => ({ user }),
 });
+
+store.setUser({ id: 1, name: 'Ada' }); // typed arguments
+const plain: Store<State> = createStore<State>({ count: 0, user: null });
 ```
 
 ## Testing <sup>v1.2</sup>
@@ -467,29 +556,47 @@ const store = createStore<State>({
 Testing utilities for stores.
 
 ```typescript
-import { createTestStore, mockStore, getStoreSnapshot } from '@oxog/state/testing';
+import { createTestStore, spyOnStore, mockAction, snapshot } from '@oxog/state';
 
-// Isolated test store
-const store = createTestStore({
-  count: 0,
-  $increment: (s) => ({ count: s.count + 1 }),
+// Isolated test store with a spy and assertions
+const { store, spy, assert, destroy } = createTestStore({
+  initialState: { count: 0 },
 });
+store.setState({ count: 1 });
+assert.toEqual({ count: 1 });
+spy?.changes.length; // 1
 
-// Mock store with action tracking
-const mock = mockStore({ count: 0, $increment: (s) => ({ count: s.count + 1 }) });
-mock.getState().increment();
-expect(mock.actionCalls.increment).toBe(1);
+// Spy on an existing store
+const otherSpy = spyOnStore(store);
+await otherSpy.waitFor((s) => s.count > 1);
 
-// Snapshot testing
-const snapshot = getStoreSnapshot(store);
-expect(snapshot).toMatchSnapshot();
+// Track calls
+const increment = mockAction((n: number) => n + 1);
+increment(1);
+increment.callCount; // 1
+
+// JSON snapshot of the state
+expect(snapshot(store)).toMatchSnapshot();
+destroy();
 ```
+
+## CDN
+
+```html
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/@oxog/state/dist/iife/index.global.js"></script>
+<script>
+  const store = OxogState.createStore({ count: 0 });
+</script>
+```
+
+React is only needed for the hooks; the global build uses `window.React`.
 
 ## Browser Support
 
-- Chrome 60+
-- Firefox 55+
-- Safari 12+
+- Chrome 66+
+- Firefox 57+
+- Safari 12.1+
 - Edge 79+
 
 ## Documentation
