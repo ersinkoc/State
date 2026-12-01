@@ -10,17 +10,22 @@ const store = createStore({
   age: 30,
 });
 
-// Select entire state
-const state = useStore(store);
+function Profile() {
+  // Select entire state (re-renders on every change)
+  const state = useStore(store);
 
-// Select specific value
-const count = useStore(store, (s) => s.count);
+  // Select a specific value
+  const count = useStore(store, (s) => s.count);
 
-// Select multiple values
-const profile = useStore(store, (s) => ({
-  name: s.name,
-  age: s.age,
-}));`;
+  // Select multiple values: the new object is compared shallowly,
+  // so this re-renders only when name or age change
+  const profile = useStore(store, (s) => ({
+    name: s.name,
+    age: s.age,
+  }));
+
+  return <p>{profile.name} ({profile.age}): {count} / {state.count}</p>;
+}`;
 
 const vanillaSelectorCode = `import { createStore } from '@oxog/state';
 
@@ -41,37 +46,43 @@ const unsubscribe = store.subscribe(
 store.setState({ name: 'Jane' }); // No log
 store.setState({ count: 1 }); // Logs: "Count changed from 0 to 1"`;
 
-const customEqualityCode = `import { useStore } from '@oxog/state';
+const customEqualityCode = `import { createStore, useStore } from '@oxog/state';
 
 const store = createStore({
   users: [] as Array<{ id: number; name: string }>,
 });
 
-// Default: shallow equality
-const users1 = useStore(store, (s) => s.users);
+function UserList() {
+  // Default: shallow equality
+  const users = useStore(store, (s) => s.users);
 
-// Custom: compare by ID
-const users2 = useStore(
-  store,
-  (s) => s.users,
-  (a, b) => {
-    if (a.length !== b.length) return false;
-    return a.every((user, i) => user.id === b[i]?.id);
-  }
-);`;
+  // Custom: re-render only when the list of IDs changes
+  const sameIds = useStore(
+    store,
+    (s) => s.users,
+    (a, b) => a.length === b.length && a.every((user, i) => user.id === b[i]?.id)
+  );
 
-const memoizedSelectorCode = `import { useStore } from '@oxog/state';
+  return <p>{users.length} users, {sameIds.length} ids</p>;
+}`;
+
+const memoizedSelectorCode = `import { createStore, useStore } from '@oxog/state';
 
 const store = createStore({
   items: [] as Array<{ id: number; value: number }>,
-  filter: 'all',
+  filter: 'all' as 'all' | 'large',
 });
 
-// Computed selector
-const filteredItems = useStore(store, (s) => {
-  if (s.filter === 'all') return s.items;
-  return s.items.filter((item) => item.value > 10);
-});`;
+function ItemList() {
+  // Derived value: the filtered array is compared shallowly with the previous one,
+  // so a new array with the same items does not cause a re-render
+  const filteredItems = useStore(store, (s) => {
+    if (s.filter === 'all') return s.items;
+    return s.items.filter((item) => item.value > 10);
+  });
+
+  return <ul>{filteredItems.map((item) => <li key={item.id}>{item.value}</li>)}</ul>;
+}`;
 
 export function Selectors() {
   return (
@@ -108,7 +119,7 @@ export function Selectors() {
           </p>
           <CodeBlock code={customEqualityCode} language="typescript" filename="equality.ts" />
 
-          <h2 className="text-2xl font-semibold mb-4">Memoized Selectors</h2>
+          <h2 className="text-2xl font-semibold mb-4">Derived Values</h2>
           <p className="text-muted-foreground mb-4">
             Selectors can compute derived values from state:
           </p>

@@ -4,75 +4,92 @@ import { ArrowRight, ArrowLeft } from 'lucide-react';
 
 const basicEffectCode = `import { createStore, effects, createEffect } from '@oxog/state';
 
+interface User {
+  id: string;
+  name: string;
+}
+
 const store = createStore({
   userId: null as string | null,
-  user: null,
+  user: null as User | null,
   loading: false,
-  error: null,
-})
-.use(effects({
-  // Effect triggers when userId changes
-  fetchUser: createEffect(
-    (state) => state.userId,  // Selector - when this changes, effect runs
-    async (userId, { setState, signal }) => {
-      if (!userId) return;
+  error: null as string | null,
+}).use(
+  effects({
+    effects: [
+      // createEffect(name, selector, effect, options?)
+      createEffect(
+        'fetchUser',
+        (state) => state.userId, // when this value changes, the effect runs
+        async (userId, _prevUserId, { setState, signal }) => {
+          if (!userId) return;
 
-      setState({ loading: true, error: null });
+          setState({ loading: true, error: null });
 
-      try {
-        const res = await fetch(\`/api/users/\${userId}\`, { signal });
-        const user = await res.json();
-        setState({ user, loading: false });
-      } catch (error) {
-        if (error.name !== 'AbortError') {
-          setState({ error: error.message, loading: false });
+          try {
+            const res = await fetch(\`/api/users/\${userId}\`, { signal });
+            const user: User = await res.json();
+            setState({ user, loading: false });
+          } catch (error) {
+            // setState of a superseded run is ignored, so no AbortError check is needed
+            setState({ error: (error as Error).message, loading: false });
+          }
         }
-      }
-    }
-  ),
-}));`;
+      ),
+    ],
+  })
+);
+
+store.setState({ userId: '42' }); // starts the request`;
 
 const effectOptionsCode = `import { createEffect } from '@oxog/state';
 
+interface SearchState {
+  searchQuery: string;
+  results: string[];
+}
+
 const searchEffect = createEffect(
-  (state) => state.searchQuery,
-  async (query, { setState }) => {
+  'search',
+  (state: SearchState) => state.searchQuery,
+  async (query, _prevQuery, { setState }) => {
     const results = await searchApi(query);
     setState({ results });
   },
   {
-    // Debounce: wait 300ms after last change before running
+    // Debounce: wait 300ms after the last change before running
     debounce: 300,
 
-    // Run immediately on mount
+    // Also run once with the current value when the plugin is installed
     fireImmediately: true,
 
-    // Custom equality to determine when to re-run
+    // Custom equality to decide when the value "changed"
     equalityFn: (a, b) => a.toLowerCase() === b.toLowerCase(),
   }
 );`;
 
 const effectCleanupCode = `import { createEffect } from '@oxog/state';
 
+interface ChatState {
+  roomId: string | null;
+  messages: string[];
+}
+
 const websocketEffect = createEffect(
-  (state) => state.roomId,
-  (roomId, { setState, onCleanup }) => {
+  'room',
+  (state: ChatState) => state.roomId,
+  (roomId, _prevRoomId, { setState, getState }) => {
     if (!roomId) return;
 
-    // Connect to websocket
     const ws = new WebSocket(\`wss://api.example.com/rooms/\${roomId}\`);
 
     ws.onmessage = (event) => {
-      const message = JSON.parse(event.data);
-      setState((state) => ({
-        messages: [...state.messages, message],
-      }));
+      const { messages } = getState() as ChatState;
+      setState({ messages: [...messages, String(event.data)] });
     };
 
-    // Cleanup function runs before next effect or on unmount
-    onCleanup(() => {
-      ws.close();
-    });
+    // A returned function is called before the next run and when the store is destroyed
+    return () => ws.close();
   }
 );`;
 
@@ -80,48 +97,61 @@ const multipleEffectsCode = `import { createStore, effects, createEffect } from 
 
 const store = createStore({
   filters: { category: 'all', sortBy: 'date' },
-  products: [],
+  products: [] as Product[],
   analytics: { pageViews: 0 },
-})
-.use(effects({
-  // Fetch products when filters change
-  fetchProducts: createEffect(
-    (state) => state.filters,
-    async (filters, { setState }) => {
-      const products = await fetchProducts(filters);
-      setState({ products });
-    },
-    { debounce: 200 }
-  ),
+}).use(
+  effects({
+    effects: [
+      // Fetch products when filters change
+      createEffect(
+        'fetchProducts',
+        (state) => state.filters,
+        async (filters, _prev, { setState }) => {
+          const products = await fetchProducts(filters);
+          setState({ products });
+        },
+        { debounce: 200 }
+      ),
 
-  // Track page views
-  trackAnalytics: createEffect(
-    (state) => state.analytics.pageViews,
-    (pageViews) => {
-      sendAnalytics('page_view', { count: pageViews });
-    }
-  ),
-}));`;
+      // Track page views
+      createEffect(
+        'trackAnalytics',
+        (state) => state.analytics.pageViews,
+        (pageViews) => {
+          sendAnalytics('page_view', { count: pageViews });
+        }
+      ),
+    ],
+    // Errors thrown by effects
+    onError: (error, effectName) => console.error(effectName, error),
+  })
+);`;
 
 const effectWithAbortCode = `import { createEffect } from '@oxog/state';
 
-// The signal parameter is automatically provided for aborting requests
+interface SearchState {
+  searchTerm: string;
+  results: unknown[];
+  loading: boolean;
+  error: string | null;
+}
+
+// Each run gets its own AbortSignal. It is aborted when a newer run starts,
+// when cancel() is called, or when the store is destroyed.
 const fetchEffect = createEffect(
-  (state) => state.searchTerm,
-  async (term, { setState, signal }) => {
+  'search',
+  (state: SearchState) => state.searchTerm,
+  async (term, _prev, { setState, signal, isActive }) => {
     setState({ loading: true });
 
     try {
-      // Pass signal to fetch - request will be cancelled if effect re-runs
       const res = await fetch(\`/api/search?q=\${term}\`, { signal });
       const data = await res.json();
       setState({ results: data, loading: false });
     } catch (error) {
-      // AbortError means the request was cancelled - not a real error
-      if (error.name === 'AbortError') {
-        return; // Silently ignore
-      }
-      setState({ error: error.message, loading: false });
+      // An aborted request rejects with AbortError; it is not reported as an effect error
+      if (!isActive()) return;
+      setState({ error: (error as Error).message, loading: false });
     }
   },
   { debounce: 300 }
@@ -151,7 +181,10 @@ export function Effects() {
 
           <h2 className="text-2xl font-semibold mb-4">Basic Usage</h2>
           <p className="text-muted-foreground mb-4">
-            Create effects using the <code>effects</code> plugin and <code>createEffect</code>:
+            Pass effect definitions to the <code>effects</code> plugin; <code>createEffect</code> builds one.
+            The effect function receives the new value, the previous value and a set of utilities
+            (<code>getState</code>, <code>setState</code>, <code>isActive</code>, <code>cancel</code>,{' '}
+            <code>onlyIfActive</code>, <code>signal</code>):
           </p>
           <CodeBlock code={basicEffectCode} language="typescript" filename="effects.ts" />
 
@@ -163,27 +196,28 @@ export function Effects() {
 
           <h2 className="text-2xl font-semibold mb-4">Cleanup Functions</h2>
           <p className="text-muted-foreground mb-4">
-            Use <code>onCleanup</code> to clean up resources when the effect re-runs or unmounts:
+            Return a function from the effect to clean up before the next run and when the store is destroyed:
           </p>
           <CodeBlock code={effectCleanupCode} language="typescript" filename="cleanup.ts" />
 
           <h2 className="text-2xl font-semibold mb-4">Multiple Effects</h2>
           <p className="text-muted-foreground mb-4">
-            Define multiple effects in a single plugin call:
+            Define multiple effects in a single plugin call (<code>combineEffects</code> builds the same options from several definitions):
           </p>
           <CodeBlock code={multipleEffectsCode} language="typescript" filename="multiple.ts" />
 
           <h2 className="text-2xl font-semibold mb-4">Abort Controller</h2>
           <p className="text-muted-foreground mb-4">
-            Effects provide an abort signal for cancelling in-flight requests:
+            Each run has an abort signal for cancelling in-flight requests. When a newer run starts,
+            the older run's <code>setState</code> calls are ignored:
           </p>
           <CodeBlock code={effectWithAbortCode} language="typescript" filename="abort.ts" />
 
           <h2 className="text-2xl font-semibold mb-4">Best Practices</h2>
           <ul className="list-disc list-inside text-muted-foreground space-y-2">
             <li><strong>Use debounce for user input</strong>: Prevent excessive API calls</li>
-            <li><strong>Handle AbortError</strong>: Don't treat cancelled requests as errors</li>
-            <li><strong>Always clean up</strong>: Close connections, clear timers in onCleanup</li>
+            <li><strong>Pass the signal to fetch</strong>: Superseded requests are aborted</li>
+            <li><strong>Always clean up</strong>: Return a cleanup function that closes connections and clears timers</li>
             <li><strong>Keep effects focused</strong>: One effect per concern</li>
           </ul>
         </div>

@@ -2,105 +2,128 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft } from 'lucide-react';
 
-const signatureCode = `function effects(effectsMap: Record<string, Effect>): Plugin
+const signatureCode = `function effects<TState>(options: EffectsOptions<TState>): Plugin<TState>
 
-function createEffect<T>(
-  selector: (state: S) => T,
-  effectFn: (value: T, context: EffectContext) => void | Promise<void>,
-  options?: EffectOptions
-): Effect
-
-interface EffectContext {
-  setState: (partial: Partial<S>) => void;
-  getState: () => S;
-  signal: AbortSignal;
-  onCleanup: (fn: () => void) => void;
+interface EffectsOptions<TState> {
+  effects: EffectDefinition<TState, any>[];
+  onError?: (error: Error, effectName?: string) => void; // default: console.error
 }
 
-interface EffectOptions {
-  debounce?: number;
+interface EffectDefinition<TState, TSelected> {
+  selector: (state: TState) => TSelected;
+  effect: EffectFn<TSelected>;
+  equalityFn?: (a: TSelected, b: TSelected) => boolean;
   fireImmediately?: boolean;
-  equalityFn?: (a: T, b: T) => boolean;
-}`;
+  debounce?: number;
+  name?: string;
+}
+
+type EffectFn<T> = (
+  value: T,
+  prevValue: T,
+  utils: EffectUtils
+) => void | (() => void) | Promise<void | (() => void)>;
+
+interface EffectUtils {
+  getState: () => unknown;
+  setState: (partial: any) => void;
+  isActive: () => boolean;
+  cancel: () => void;
+  onlyIfActive: <T>(fn: () => T) => T | undefined;
+  signal: AbortSignal;
+}
+
+// Helpers
+function createEffect(name, selector, effect, options?): EffectDefinition
+function createSimpleEffect(effect: (state, prevState, utils) => void | (() => void), options?): EffectDefinition
+function createDebouncedEffect(delay, selector, effect, options?): EffectDefinition
+function combineEffects(...definitions: EffectDefinition[]): EffectsOptions`;
 
 const basicUsageCode = `import { createStore, effects, createEffect } from '@oxog/state';
 
 const store = createStore({
   searchTerm: '',
-  results: [],
+  results: [] as string[],
   loading: false,
-})
-.use(effects({
-  search: createEffect(
-    (state) => state.searchTerm,
-    async (term, { setState, signal }) => {
-      if (!term) {
-        setState({ results: [] });
-        return;
-      }
+}).use(
+  effects({
+    effects: [
+      createEffect(
+        'search',
+        (state) => state.searchTerm,
+        async (term, _prevTerm, { setState, signal }) => {
+          if (!term) {
+            setState({ results: [] });
+            return;
+          }
+          setState({ loading: true });
+          const res = await fetch(\`/api/search?q=\${term}\`, { signal });
+          const results: string[] = await res.json();
+          setState({ results, loading: false });
+        },
+        { debounce: 300 }
+      ),
+    ],
+  })
+);`;
 
-      setState({ loading: true });
-      const res = await fetch(\`/api/search?q=\${term}\`, { signal });
-      const results = await res.json();
-      setState({ results, loading: false });
-    },
-    { debounce: 300 }
-  ),
-}));`;
+const effectContextCode = `import { createEffect } from '@oxog/state';
 
-const effectContextCode = `createEffect(
-  (state) => state.value,
-  async (value, context) => {
-    // setState - update store state
-    context.setState({ loading: true });
+createEffect(
+  'load',
+  (state: { value: string; loading: boolean }) => state.value,
+  async (value, prevValue, utils) => {
+    // setState - update store state (ignored once this run is inactive)
+    utils.setState({ loading: true });
 
     // getState - read current state
-    const current = context.getState();
+    const current = utils.getState();
 
-    // signal - AbortSignal for cancelling requests
-    await fetch('/api', { signal: context.signal });
+    // signal - aborted when a newer run starts, on cancel() or on destroy
+    await fetch(\`/api?value=\${value}\`, { signal: utils.signal });
 
-    // onCleanup - register cleanup function
-    context.onCleanup(() => {
-      console.log('Effect cleaned up');
-    });
+    // isActive / onlyIfActive - check whether this run is still the current one
+    utils.onlyIfActive(() => utils.setState({ loading: false }));
+
+    // Return a cleanup function (optional)
+    return () => console.log('cleaned up', prevValue, current);
   }
 );`;
 
 const cleanupCode = `import { createEffect } from '@oxog/state';
 
 const websocketEffect = createEffect(
-  (state) => state.roomId,
-  (roomId, { onCleanup }) => {
+  'socket',
+  (state: { roomId: string }) => state.roomId,
+  (roomId) => {
     const ws = new WebSocket(\`wss://api.example.com/\${roomId}\`);
 
     ws.onmessage = (e) => {
-      // Handle message
+      console.log(e.data);
     };
 
-    // Cleanup runs before next effect execution
-    // or when the store is destroyed
-    onCleanup(() => {
-      ws.close();
-    });
+    // The returned function runs before the next effect execution
+    // and when the store is destroyed
+    return () => ws.close();
   }
 );`;
 
 const optionsCode = `import { createEffect } from '@oxog/state';
 
 createEffect(
-  (state) => state.query,
-  async (query, { setState }) => {
+  'query',
+  (state: { query: string }) => state.query,
+  async (query, _prev, { setState }) => {
     // Effect implementation
   },
   {
-    // Wait 300ms after last change before running
+    // Wait 300ms after the last change before running
     debounce: 300,
 
-    // Run immediately when effect is registered
+    // Also run once with the current value when the plugin is installed
     fireImmediately: true,
 
-    // Custom equality check for selector result
+    // Custom equality check for the selector result
     equalityFn: (a, b) => a.toLowerCase() === b.toLowerCase(),
   }
 );`;
@@ -126,20 +149,22 @@ export function EffectsApi() {
           <h2 className="text-2xl font-semibold mb-4">Description</h2>
           <p className="text-muted-foreground mb-4">
             The <code>effects</code> plugin enables reactive side effects that run
-            when selected state changes. Effects are perfect for data fetching,
-            subscriptions, and other async operations.
+            when a selected value changes. When the value changes again, the previous run becomes
+            inactive: its <code>signal</code> is aborted, <code>isActive()</code> returns{' '}
+            <code>false</code> and its <code>setState</code> calls are ignored. Cleanups and pending
+            debounced runs are cleaned up when the store is destroyed.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Basic Usage</h2>
           <CodeBlock code={basicUsageCode} language="typescript" filename="search.ts" />
 
-          <h2 className="text-2xl font-semibold mb-4">Effect Context</h2>
+          <h2 className="text-2xl font-semibold mb-4">Effect Utilities</h2>
           <p className="text-muted-foreground mb-4">
-            The effect function receives a context object with useful utilities:
+            The effect function receives the new value, the previous value and a utilities object:
           </p>
           <CodeBlock code={effectContextCode} language="typescript" filename="context.ts" />
 
-          <h2 className="text-2xl font-semibold mb-4">Context Properties</h2>
+          <h2 className="text-2xl font-semibold mb-4">Utility Properties</h2>
           <table className="w-full text-left border-collapse mb-8">
             <thead>
               <tr className="border-b border-border">
@@ -165,16 +190,26 @@ export function EffectsApi() {
                 <td className="py-2">For cancelling async operations</td>
               </tr>
               <tr className="border-b border-border">
-                <td className="py-2 pr-4"><code>onCleanup</code></td>
-                <td className="py-2 pr-4"><code>function</code></td>
-                <td className="py-2">Register cleanup function</td>
+                <td className="py-2 pr-4"><code>isActive</code></td>
+                <td className="py-2 pr-4"><code>() =&gt; boolean</code></td>
+                <td className="py-2">Whether this run is still the current one</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>cancel</code></td>
+                <td className="py-2 pr-4"><code>() =&gt; void</code></td>
+                <td className="py-2">Deactivate this run and abort its signal</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>onlyIfActive</code></td>
+                <td className="py-2 pr-4"><code>(fn) =&gt; T | undefined</code></td>
+                <td className="py-2">Call <code>fn</code> only if this run is active</td>
               </tr>
             </tbody>
           </table>
 
           <h2 className="text-2xl font-semibold mb-4">Cleanup</h2>
           <p className="text-muted-foreground mb-4">
-            Use <code>onCleanup</code> to clean up resources:
+            Return a function from the effect to clean up resources:
           </p>
           <CodeBlock code={cleanupCode} language="typescript" filename="cleanup.ts" />
 
@@ -202,13 +237,13 @@ export function EffectsApi() {
                 <td className="py-2 pr-4"><code>fireImmediately</code></td>
                 <td className="py-2 pr-4"><code>boolean</code></td>
                 <td className="py-2 pr-4"><code>false</code></td>
-                <td className="py-2">Run on registration</td>
+                <td className="py-2">Also run once when the plugin is installed</td>
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>equalityFn</code></td>
                 <td className="py-2 pr-4"><code>function</code></td>
-                <td className="py-2 pr-4"><code>===</code></td>
-                <td className="py-2">Custom equality check</td>
+                <td className="py-2 pr-4">shallow equality</td>
+                <td className="py-2">Decides whether the selected value changed</td>
               </tr>
             </tbody>
           </table>

@@ -2,26 +2,24 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft } from 'lucide-react';
 
-const signatureCode = `function useShallow<T>(
-  selector: (state: S) => T
-): (state: S) => T`;
+const signatureCode = `function useShallow<TState, TSelected extends object>(
+  selector: Selector<TState, TSelected>
+): Selector<TState, TSelected>`;
 
 const basicUsageCode = `import { createStore, useStore, useShallow } from '@oxog/state';
 
 const store = createStore({
   users: [{ id: 1, name: 'Alice' }, { id: 2, name: 'Bob' }],
   settings: { theme: 'dark', lang: 'en' },
+  clicks: 0,
 });
 
 function Component() {
-  // Without useShallow - re-renders on ANY state change
-  // because object reference changes each render
-  // const data = useStore(store, s => ({ users: s.users, settings: s.settings }));
-
-  // With useShallow - only re-renders when object VALUES change
+  // Returns the previous object while users and settings are the same references,
+  // so changing \`clicks\` does not re-render this component
   const data = useStore(
     store,
-    useShallow(s => ({
+    useShallow((s) => ({
       users: s.users,
       settings: s.settings,
     }))
@@ -30,34 +28,42 @@ function Component() {
   return <div>{data.users.length} users</div>;
 }`;
 
-const arrayUsageCode = `import { useStore, useShallow } from '@oxog/state';
+const arrayUsageCode = `import { createStore, useStore, useShallow } from '@oxog/state';
+
+const store = createStore({
+  users: [{ id: 1, name: 'Alice' }, { id: 2, name: 'Bob' }],
+});
 
 function UserList() {
-  // Shallow compare array elements
-  const users = useStore(
+  // Arrays are compared element by element
+  const names = useStore(
     store,
-    useShallow(s => s.users.map(u => u.name))
+    useShallow((s) => s.users.map((u) => u.name))
   );
 
-  // Only re-renders when user names actually change
+  // Only re-renders when the list of names changes
   return (
     <ul>
-      {users.map(name => <li key={name}>{name}</li>)}
+      {names.map((name) => <li key={name}>{name}</li>)}
     </ul>
   );
 }`;
 
-const comparisonCode = `// Without useShallow - always re-renders
+const comparisonCode = `import { createStore, useStore, useShallow } from '@oxog/state';
+
+const store = createStore({ a: 1, b: 2, c: 3 });
+
+// useStore's default equality is shallow, so this already re-renders
+// only when a or b change (since v1.3.0)
 const Component1 = () => {
-  // New object created every render = new reference = re-render
-  const { a, b } = useStore(store, s => ({ a: s.a, b: s.b }));
+  const { a, b } = useStore(store, (s) => ({ a: s.a, b: s.b }));
   return <div>{a} {b}</div>;
 };
 
-// With useShallow - re-renders only when values change
+// With a reference equality function, a new object would count as a change
+// on every store update; useShallow keeps the previous object instead
 const Component2 = () => {
-  // Shallow equality check: { a: 1, b: 2 } === { a: 1, b: 2 } → true
-  const { a, b } = useStore(store, useShallow(s => ({ a: s.a, b: s.b })));
+  const { a, b } = useStore(store, useShallow((s) => ({ a: s.a, b: s.b })), Object.is);
   return <div>{a} {b}</div>;
 };`;
 
@@ -81,9 +87,11 @@ export function UseShallow() {
 
           <h2 className="text-2xl font-semibold mb-4">Description</h2>
           <p className="text-muted-foreground mb-4">
-            <code>useShallow</code> creates a selector wrapper that uses shallow equality
-            comparison instead of reference equality. This prevents re-renders when
-            a selector returns a new object or array with the same values.
+            <code>useShallow</code> wraps a selector so that it returns the previous object or array
+            while the new result is shallowly equal to it. Since v1.3.0 <code>useStore</code> already
+            compares selections with shallow equality by default, so <code>useShallow</code> mainly
+            matters when you pass a reference equality function, or for code ported from other
+            libraries that use the same pattern.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Basic Usage</h2>
@@ -97,7 +105,7 @@ export function UseShallow() {
 
           <h2 className="text-2xl font-semibold mb-4">Comparison</h2>
           <p className="text-muted-foreground mb-4">
-            Understand when <code>useShallow</code> helps:
+            When <code>useShallow</code> makes a difference:
           </p>
           <CodeBlock code={comparisonCode} language="typescript" filename="comparison.tsx" />
 
@@ -105,7 +113,7 @@ export function UseShallow() {
           <ul className="list-disc list-inside text-muted-foreground space-y-2">
             <li>Selectors that return objects: <code>{'s => ({ a: s.a, b: s.b })'}</code></li>
             <li>Selectors that return arrays: <code>{'s => s.items.map(i => i.id)'}</code></li>
-            <li>Selecting multiple properties at once</li>
+            <li>Combined with a reference equality function such as <code>Object.is</code></li>
           </ul>
 
           <h2 className="text-2xl font-semibold mb-4">When NOT to Use</h2>

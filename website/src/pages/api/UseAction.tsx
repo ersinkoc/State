@@ -2,53 +2,56 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft } from 'lucide-react';
 
-const signatureCode = `function useAction<TState, K extends keyof TState>(
+const signatureCode = `function useAction<TState, TAction extends (...args: any[]) => any>(
   store: Store<TState>,
-  actionName: K
-): TState[K]`;
+  actionName: string
+): TAction`;
 
 const basicUsageCode = `import { createStore, useStore, useAction } from '@oxog/state';
 
 const store = createStore({
   count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-  $decrement: (state) => ({ count: state.count - 1 }),
+  $increment: (state: { count: number }) => ({ count: state.count + 1 }),
+  $decrement: (state: { count: number }) => ({ count: state.count - 1 }),
   $reset: () => ({ count: 0 }),
 });
 
 function Counter() {
-  const count = useStore(store, s => s.count);
+  const count = useStore(store, (s) => s.count);
 
-  // Get actions with stable references
+  // Read actions from the store; the hook does not subscribe to state changes
   const increment = useAction(store, 'increment');
   const decrement = useAction(store, 'decrement');
   const reset = useAction(store, 'reset');
 
   return (
     <div>
-      <button onClick={decrement}>-</button>
+      <button onClick={() => decrement()}>-</button>
       <span>{count}</span>
-      <button onClick={increment}>+</button>
-      <button onClick={reset}>Reset</button>
+      <button onClick={() => increment()}>+</button>
+      <button onClick={() => reset()}>Reset</button>
     </div>
   );
 }`;
 
 const withArgsCode = `import { createStore, useAction } from '@oxog/state';
 
-const store = createStore({
-  items: [] as string[],
-  $addItem: (state, item: string) => ({
-    items: [...state.items, item],
-  }),
-  $removeItem: (state, index: number) => ({
-    items: state.items.filter((_, i) => i !== index),
-  }),
-});
+type ItemsState = { items: string[] };
+
+const store = createStore(
+  { items: [] as string[] },
+  {
+    addItem: (state, item: string) => ({ items: [...state.items, item] }),
+    removeItem: (state, index: number) => ({
+      items: state.items.filter((_, i) => i !== index),
+    }),
+  }
+);
 
 function ItemList() {
-  const addItem = useAction(store, 'addItem');
-  const removeItem = useAction(store, 'removeItem');
+  // The action type is not inferred from the name; pass it as a type argument if needed
+  const addItem = useAction<ItemsState, (item: string) => void>(store, 'addItem');
+  const removeItem = useAction<ItemsState, (index: number) => void>(store, 'removeItem');
 
   return (
     <div>
@@ -58,15 +61,23 @@ function ItemList() {
   );
 }`;
 
-const comparisonCode = `// These are equivalent:
+const comparisonCode = `import { createStore, useStore, useAction } from '@oxog/state';
 
-// Using useStore to select action
-const increment1 = useStore(store, s => s.increment);
+const store = createStore(
+  { count: 0 },
+  { increment: (state) => ({ count: state.count + 1 }) }
+);
 
-// Using useAction (more explicit, same result)
-const increment2 = useAction(store, 'increment');
+function Buttons() {
+  // Selecting the action from the state (typed from the store)
+  const increment1 = useStore(store, (s) => s.increment);
 
-// Both return a stable reference to the action`;
+  // Reading it from the store by name (typed as (...args: any[]) => any)
+  const increment2 = useAction(store, 'increment');
+
+  // Both refer to the same bound action, a stable function
+  return <button onClick={() => (increment1 === increment2 ? increment1() : null)}>+</button>;
+}`;
 
 export function UseAction() {
   return (
@@ -83,9 +94,10 @@ export function UseAction() {
 
           <h2 className="text-2xl font-semibold mb-4">Description</h2>
           <p className="text-muted-foreground mb-4">
-            <code>useAction</code> is a convenience hook for selecting a single action
-            from the store. It's equivalent to <code>useStore(store, s =&gt; s.actionName)</code>
-            but more explicit and type-safe.
+            <code>useAction</code> returns <code>store[actionName]</code> and keeps the reference
+            stable across renders. It does not subscribe to state changes. Because it reads the
+            store object, it also works for stores built from slices, whose actions are methods of the
+            store and not part of the state.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Parameters</h2>

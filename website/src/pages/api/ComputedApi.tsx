@@ -2,36 +2,55 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft } from 'lucide-react';
 
-const signatureCode = `function computed<S, T>(
-  selector: (state: S) => T
-): ComputedValue<T>`;
+const signatureCode = `function computed<TState, TComputed>(
+  store: Store<TState>,
+  selector: (state: TState) => TComputed,
+  options?: ComputedOptions<TState, TComputed>
+): Computed<TComputed>
+
+interface ComputedOptions<TState, U> {
+  equals?: (a: U, b: U) => boolean; // default: shallow equality
+  lazy?: boolean;                    // compute on first read instead of immediately
+  cacheSize?: number;                // number of past results to keep (default: 1)
+}
+
+interface Computed<U> {
+  (): U;                 // read the value
+  get(): U;              // alias
+  invalidate(): void;    // drop the cache and recompute
+  subscribe(listener: (value: U, prevValue: U) => void): () => void;
+  getHistory(): U[];     // cached results, newest first
+  destroy(): void;       // unsubscribe from the store
+}
+
+function combineComputed<TInputs extends Computed<any>[], TOutput>(
+  computeds: [...TInputs],
+  combiner: (values) => TOutput,
+  options?: { equals?: (a: TOutput, b: TOutput) => boolean; cacheSize?: number }
+): Computed<TOutput>`;
 
 const basicUsageCode = `import { createStore, computed } from '@oxog/state';
 
-const store = createStore({
+export const store = createStore({
   items: [
     { name: 'Apple', price: 1.5, quantity: 3 },
     { name: 'Banana', price: 0.75, quantity: 5 },
   ],
-
-  // Computed values
-  totalItems: computed((state) =>
-    state.items.reduce((sum, item) => sum + item.quantity, 0)
-  ),
-
-  totalPrice: computed((state) =>
-    state.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
-  ),
-
-  isEmpty: computed((state) => state.items.length === 0),
 });
 
-// Access like regular state
-console.log(store.getState().totalItems);  // 8
-console.log(store.getState().totalPrice);  // 8.25
-console.log(store.getState().isEmpty);     // false`;
+export const totalItems = computed(store, (state) =>
+  state.items.reduce((sum, item) => sum + item.quantity, 0)
+);
+export const totalPrice = computed(store, (state) =>
+  state.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+);
+export const isEmpty = computed(store, (state) => state.items.length === 0);
 
-const dependencyCode = `import { createStore, computed } from '@oxog/state';
+console.log(totalItems()); // 8
+console.log(totalPrice()); // 8.25
+console.log(isEmpty());    // false`;
+
+const dependencyCode = `import { createStore, computed, combineComputed } from '@oxog/state';
 
 const store = createStore({
   users: [
@@ -39,58 +58,61 @@ const store = createStore({
     { id: 2, name: 'Bob', role: 'user' },
   ],
   filter: 'all' as 'all' | 'admin' | 'user',
+});
 
-  // Depends on users and filter
-  filteredUsers: computed((state) => {
-    if (state.filter === 'all') return state.users;
-    return state.users.filter((u) => u.role === state.filter);
-  }),
+// Reads users and filter
+const filteredUsers = computed(store, (state) => {
+  if (state.filter === 'all') return state.users;
+  return state.users.filter((u) => u.role === state.filter);
+});
 
-  // Depends on filteredUsers (another computed)
-  filteredCount: computed((state) => state.filteredUsers.length),
-});`;
+// Derived from another computed value
+const filteredCount = combineComputed([filteredUsers], ([users]) => users.length);
+
+store.setState({ filter: 'admin' });
+console.log(filteredCount()); // 1`;
 
 const memoizationCode = `import { createStore, computed } from '@oxog/state';
 
-const store = createStore({
-  numbers: [1, 2, 3, 4, 5],
+const store = createStore({ numbers: [1, 2, 3, 4, 5] });
 
-  // This expensive computation is memoized
-  expensiveResult: computed((state) => {
+const sumOfLargeSquares = computed(
+  store,
+  (state) => {
     console.log('Computing...');
     return state.numbers
       .map((n) => n * n)
       .filter((n) => n > 10)
       .reduce((sum, n) => sum + n, 0);
-  }),
-});
+  },
+  { lazy: true, cacheSize: 3 }
+);
 
-// First access - computes
-store.getState().expensiveResult; // Logs: "Computing..."
+sumOfLargeSquares(); // Logs: "Computing..." (lazy: first read)
+sumOfLargeSquares(); // No log - cached
 
-// Second access - cached (no computation)
-store.getState().expensiveResult; // No log
-
-// After state change - recomputes
-store.setState({ numbers: [1, 2, 3, 4, 5, 6] });
-store.getState().expensiveResult; // Logs: "Computing..."`;
+// Once read, the computed value is subscribed and recomputes on every change
+store.setState({ numbers: [1, 2, 3, 4, 5, 6] }); // Logs: "Computing..."
+console.log(sumOfLargeSquares()); // 77
+console.log(sumOfLargeSquares.getHistory()); // [77, 41]`;
 
 const reactUsageCode = `import { useStore } from '@oxog/state';
+import { store, totalItems, totalPrice, isEmpty } from './cart';
 
 function CartSummary() {
-  // Access computed values like regular state
-  const totalItems = useStore(store, (s) => s.totalItems);
-  const totalPrice = useStore(store, (s) => s.totalPrice);
-  const isEmpty = useStore(store, (s) => s.isEmpty);
+  // Read computed values inside useStore selectors
+  const items = useStore(store, () => totalItems());
+  const price = useStore(store, () => totalPrice());
+  const empty = useStore(store, () => isEmpty());
 
-  if (isEmpty) {
+  if (empty) {
     return <p>Your cart is empty</p>;
   }
 
   return (
     <div>
-      <p>Items: {totalItems}</p>
-      <p>Total: \${totalPrice.toFixed(2)}</p>
+      <p>Items: {items}</p>
+      <p>Total: \${price.toFixed(2)}</p>
     </div>
   );
 }`;
@@ -106,7 +128,7 @@ export function ComputedApi() {
           </span>
         </div>
         <p className="text-xl text-muted-foreground mb-8">
-          Create memoized derived values from store state
+          Create cached derived values from store state
         </p>
 
         <div className="prose prose-slate dark:prose-invert max-w-none">
@@ -115,9 +137,10 @@ export function ComputedApi() {
 
           <h2 className="text-2xl font-semibold mb-4">Description</h2>
           <p className="text-muted-foreground mb-4">
-            <code>computed</code> creates a derived value that automatically updates
-            when its dependencies change. Computed values are memoized - they only
-            recalculate when the state they depend on changes.
+            <code>computed</code> subscribes to a store and caches the selector's result for the
+            current state. When the store state changes the selector runs again; subscribers of the
+            computed value are notified only if the new result is not equal to the previous one.
+            There is no per-property dependency tracking.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Parameters</h2>
@@ -131,9 +154,19 @@ export function ComputedApi() {
             </thead>
             <tbody>
               <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>store</code></td>
+                <td className="py-2 pr-4"><code>Store&lt;TState&gt;</code></td>
+                <td className="py-2">The store to derive from</td>
+              </tr>
+              <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>selector</code></td>
-                <td className="py-2 pr-4"><code>(state: S) =&gt; T</code></td>
-                <td className="py-2">Function that derives value from state</td>
+                <td className="py-2 pr-4"><code>(state: TState) =&gt; TComputed</code></td>
+                <td className="py-2">Function that derives the value from state</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>options</code></td>
+                <td className="py-2 pr-4"><code>ComputedOptions</code></td>
+                <td className="py-2">Optional: <code>equals</code>, <code>lazy</code>, <code>cacheSize</code></td>
               </tr>
             </tbody>
           </table>
@@ -143,13 +176,14 @@ export function ComputedApi() {
 
           <h2 className="text-2xl font-semibold mb-4">Dependencies</h2>
           <p className="text-muted-foreground mb-4">
-            Computed values can depend on state or other computed values:
+            A selector can read any state; <code>combineComputed</code> derives from other computed values:
           </p>
           <CodeBlock code={dependencyCode} language="typescript" filename="dependencies.ts" />
 
           <h2 className="text-2xl font-semibold mb-4">Memoization</h2>
           <p className="text-muted-foreground mb-4">
-            Computed values are automatically memoized for performance:
+            Results are cached; <code>lazy</code> defers the first computation and{' '}
+            <code>cacheSize</code> keeps past results:
           </p>
           <CodeBlock code={memoizationCode} language="typescript" filename="memoization.ts" />
 
@@ -158,8 +192,8 @@ export function ComputedApi() {
 
           <h2 className="text-2xl font-semibold mb-4">Returns</h2>
           <p className="text-muted-foreground mb-4">
-            Returns a <code>ComputedValue</code> that behaves like a regular state
-            property when accessed through <code>getState()</code> or <code>useStore</code>.
+            Returns a <code>Computed</code> function. Call it (or <code>.get()</code>) to read the
+            value. It is not part of the store state.
           </p>
 
           <div className="mt-8 p-4 bg-muted rounded-lg">
@@ -167,8 +201,8 @@ export function ComputedApi() {
             <ul className="list-disc list-inside text-muted-foreground">
               <li>Keep computed functions pure (no side effects)</li>
               <li>Use for derived data: totals, filtered lists, aggregations</li>
-              <li>Chain computed values for complex derivations</li>
-              <li>Don't store computed data - derive it instead</li>
+              <li>Use <code>combineComputed</code> to build on other computed values</li>
+              <li>Call <code>destroy()</code> when the value is no longer needed</li>
             </ul>
           </div>
         </div>

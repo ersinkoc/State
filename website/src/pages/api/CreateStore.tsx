@@ -1,26 +1,24 @@
 import { CodeBlock } from '@/components/code/CodeBlock';
 
-const createStoreCode = `import { createStore } from '@oxog/state';
+const createStoreCode = `import { createStore, persist, devtools } from '@oxog/state';
 
-// Basic usage
-const store = createStore({
-  count: 0,
-  name: 'John',
-  increment: (state) => ({ count: state.count + 1 }),
-  setName: (state, name: string) => ({ name }),
-});
+// State only
+const settings = createStore({ theme: 'light', language: 'en' });
 
-// With separate actions
-const store = createStore(
-  { count: 0 },
+// With actions (second argument)
+const counter = createStore(
+  { count: 0, name: 'John' },
   {
     increment: (state) => ({ count: state.count + 1 }),
-    decrement: (state) => ({ count: state.count - 1 }),
+    setName: (_state, name: string) => ({ name }),
   }
 );
+counter.increment();
+counter.setName('Jane');
+console.log(counter.getState().count, counter.getState().name); // 1 Jane
 
-// With plugins
-const store = createStore({ count: 0 })
+// With plugins (use() returns the store, so calls can be chained)
+const app = createStore({ count: 0 })
   .use(persist({ key: 'app' }))
   .use(devtools({ name: 'My Store' }));`;
 
@@ -36,10 +34,12 @@ export function CreateStore() {
         <div className="prose prose-slate dark:prose-invert max-w-none">
           <h2 className="text-2xl font-semibold mb-4">Signature</h2>
           <CodeBlock
-            code={`function createStore<TState>(
+            code={`function createStore<TState, TActions = {}>(
   initialState: TState,
-  actions?: Actions<TState>
-): Store<TState>`}
+  actions?: TActions // { [name]: (state: TState, ...args) => Partial<TState> | void | Promise<...> }
+): CreatedStore<TState, TActions>
+// CreatedStore = Store (getState, setState, merge, reset, subscribe, use, destroy)
+//   + .action(name, fn) + every action bound as a method`}
             language="typescript"
           />
 
@@ -48,7 +48,7 @@ export function CreateStore() {
             <div className="p-4 border border-border rounded-lg">
               <code className="text-primary">initialState</code>
               <p className="text-muted-foreground mt-2">
-                The initial state object. Can include actions prefixed with <code>$</code>.
+                The initial state object. Functions whose key starts with <code>$</code> become actions (the <code>$</code> is dropped); other functions stay plain data.
               </p>
             </div>
             <div className="p-4 border border-border rounded-lg">
@@ -62,7 +62,10 @@ export function CreateStore() {
 
           <h2 className="text-2xl font-semibold mb-4">Returns</h2>
           <p className="text-muted-foreground mb-4">
-            A <code>Store</code> instance with methods for state management.
+            A store with <code>getState</code>, <code>setState</code>, <code>merge</code>,{' '}
+            <code>reset</code>, <code>subscribe</code>, <code>use</code>, <code>destroy</code> and{' '}
+            <code>action</code>. Every action is bound and available as <code>store.name(...)</code>{' '}
+            and as <code>store.getState().name(...)</code>.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Examples</h2>
@@ -77,8 +80,9 @@ export function CreateStore() {
           <CodeBlock
             code={`const store = createStore({
   count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-});`}
+  $increment: (state: { count: number }) => ({ count: state.count + 1 }),
+});
+store.increment();`}
             language="typescript"
           />
 
@@ -87,7 +91,8 @@ export function CreateStore() {
             code={`const store = createStore(
   { count: 0 },
   { increment: (state) => ({ count: state.count + 1 }) }
-);`}
+);
+store.increment();`}
             language="typescript"
           />
 
@@ -95,7 +100,8 @@ export function CreateStore() {
           <CodeBlock
             code={`const store = createStore({ count: 0 })
   .action('increment', (state) => ({ count: state.count + 1 }))
-  .action('decrement', (state) => ({ count: state.count - 1 }));`}
+  .action('decrement', (state) => ({ count: state.count - 1 }));
+store.increment();`}
             language="typescript"
           />
         </div>

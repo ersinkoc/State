@@ -9,24 +9,25 @@ const store = createStore({
     { id: 1, name: 'Apple', price: 1.5, quantity: 3 },
     { id: 2, name: 'Banana', price: 0.75, quantity: 5 },
   ],
-
-  // Computed values - automatically derived from state
-  totalItems: computed((state) =>
-    state.items.reduce((sum, item) => sum + item.quantity, 0)
-  ),
-
-  totalPrice: computed((state) =>
-    state.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
-  ),
-
-  itemCount: computed((state) => state.items.length),
 });
 
-// Access computed values like regular state
-console.log(store.getState().totalItems); // 8
-console.log(store.getState().totalPrice); // 8.25`;
+// computed(store, selector) returns a function that reads the derived value
+const totalItems = computed(store, (state) =>
+  state.items.reduce((sum, item) => sum + item.quantity, 0)
+);
 
-const computedWithDepsCode = `import { createStore, computed } from '@oxog/state';
+const totalPrice = computed(store, (state) =>
+  state.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+);
+
+console.log(totalItems()); // 8
+console.log(totalPrice.get()); // 8.25 (get() is an alias)
+
+// Listen for changes of the derived value
+totalItems.subscribe((value, prev) => console.log(\`items \${prev} -> \${value}\`));
+store.setState({ items: [] }); // logs: items 8 -> 0`;
+
+const computedWithDepsCode = `import { createStore, computed, combineComputed } from '@oxog/state';
 
 const store = createStore({
   users: [
@@ -35,46 +36,50 @@ const store = createStore({
     { id: 3, name: 'Carol', role: 'admin' },
   ],
   filter: 'all' as 'all' | 'admin' | 'user',
+});
 
-  // Computed value that depends on multiple state values
-  filteredUsers: computed((state) => {
-    if (state.filter === 'all') return state.users;
-    return state.users.filter((user) => user.role === state.filter);
-  }),
+// A selector can read several state values
+const filteredUsers = computed(store, (state) => {
+  if (state.filter === 'all') return state.users;
+  return state.users.filter((user) => user.role === state.filter);
+});
 
-  // Computed can depend on other computed values
-  filteredCount: computed((state) => state.filteredUsers.length),
-});`;
+const userCount = computed(store, (state) => state.users.length);
+
+// combineComputed derives from other computed values
+const summary = combineComputed(
+  [filteredUsers, userCount],
+  ([filtered, total]) => \`\${filtered.length} of \${total}\`
+);
+
+console.log(summary()); // '3 of 3'
+store.setState({ filter: 'admin' });
+console.log(summary()); // '2 of 3'`;
 
 const computedReactCode = `import { createStore, computed, useStore } from '@oxog/state';
 
 const store = createStore({
   todos: [] as Array<{ id: number; text: string; completed: boolean }>,
-
-  completedCount: computed((state) =>
-    state.todos.filter((t) => t.completed).length
-  ),
-
-  pendingCount: computed((state) =>
-    state.todos.filter((t) => !t.completed).length
-  ),
-
-  progress: computed((state) => {
-    if (state.todos.length === 0) return 0;
-    return Math.round((state.completedCount / state.todos.length) * 100);
-  }),
 });
 
+const completedCount = computed(store, (s) => s.todos.filter((t) => t.completed).length);
+const pendingCount = computed(store, (s) => s.todos.filter((t) => !t.completed).length);
+const progress = computed(store, (s) =>
+  s.todos.length === 0 ? 0 : Math.round((completedCount() / s.todos.length) * 100)
+);
+
 function TodoStats() {
-  const completedCount = useStore(store, (s) => s.completedCount);
-  const pendingCount = useStore(store, (s) => s.pendingCount);
-  const progress = useStore(store, (s) => s.progress);
+  // Read computed values inside useStore selectors so the component
+  // re-renders when they change
+  const completed = useStore(store, () => completedCount());
+  const pending = useStore(store, () => pendingCount());
+  const percent = useStore(store, () => progress());
 
   return (
     <div>
-      <p>Completed: {completedCount}</p>
-      <p>Pending: {pendingCount}</p>
-      <progress value={progress} max={100} />
+      <p>Completed: {completed}</p>
+      <p>Pending: {pending}</p>
+      <progress value={percent} max={100} />
     </div>
   );
 }`;
@@ -84,34 +89,23 @@ const computedMemoCode = `import { createStore, computed } from '@oxog/state';
 const store = createStore({
   data: [] as number[],
   multiplier: 2,
-
-  // This computation is memoized
-  // It only recalculates when data or multiplier changes
-  processedData: computed((state) => {
-    console.log('Computing processedData...');
-    return state.data.map((n) => n * state.multiplier);
-  }),
-
-  // Expensive computation - only runs when needed
-  statistics: computed((state) => {
-    console.log('Computing statistics...');
-    const sum = state.processedData.reduce((a, b) => a + b, 0);
-    const avg = sum / state.processedData.length || 0;
-    const max = Math.max(...state.processedData, 0);
-    const min = Math.min(...state.processedData, 0);
-    return { sum, avg, max, min };
-  }),
+  unrelated: 0,
 });
 
-// First access - computes both
-store.getState().statistics; // Logs: Computing processedData... Computing statistics...
+const processed = computed(store, (state) => {
+  console.log('computing');
+  return state.data.map((n) => n * state.multiplier);
+}); // logs: computing (computed eagerly; pass { lazy: true } to defer)
 
-// Second access - uses cached value
-store.getState().statistics; // No logs - cached
+processed(); // cached, no log
+processed(); // cached, no log
 
-// After state change - recomputes
-store.setState({ data: [1, 2, 3] });
-store.getState().statistics; // Logs: Computing processedData... Computing statistics...`;
+// Any state change triggers a recomputation of the selector...
+store.setState({ data: [1, 2, 3] }); // logs: computing
+store.setState({ unrelated: 1 }); // logs: computing
+// ...but the value is compared (shallow by default), so subscribers
+// are only notified when the result is different.
+console.log(processed()); // [2, 4, 6]`;
 
 export function Computed() {
   return (
@@ -124,15 +118,16 @@ export function Computed() {
           </span>
         </div>
         <p className="text-xl text-muted-foreground mb-8">
-          Derive values from your state with automatic memoization
+          Derive values from your state and cache them
         </p>
 
         <div className="prose prose-slate dark:prose-invert max-w-none">
           <h2 className="text-2xl font-semibold mb-4">What are Computed Values?</h2>
           <p className="text-muted-foreground mb-4">
-            Computed values are derived state that automatically updates when their
-            dependencies change. They're memoized for performance, meaning they only
-            recalculate when necessary.
+            A computed value is a function created with <code>computed(store, selector)</code>.
+            It subscribes to the store, caches the selector's result for the current state and
+            notifies its own subscribers when the result changes. Computed values are not stored
+            in the state; you read them by calling the function.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Basic Usage</h2>
@@ -143,20 +138,22 @@ export function Computed() {
 
           <h2 className="text-2xl font-semibold mb-4">Dependencies</h2>
           <p className="text-muted-foreground mb-4">
-            Computed values can depend on multiple state values or other computed values:
+            A selector can read any part of the state; use <code>combineComputed</code> to derive from
+            other computed values:
           </p>
           <CodeBlock code={computedWithDepsCode} language="typescript" filename="dependencies.ts" />
 
           <h2 className="text-2xl font-semibold mb-4">Using with React</h2>
           <p className="text-muted-foreground mb-4">
-            Access computed values in React components just like regular state:
+            Read computed values inside a <code>useStore</code> selector:
           </p>
           <CodeBlock code={computedReactCode} language="typescript" filename="TodoStats.tsx" />
 
           <h2 className="text-2xl font-semibold mb-4">Memoization</h2>
           <p className="text-muted-foreground mb-4">
-            Computed values are automatically memoized. They only recalculate when
-            their dependencies change:
+            The result is cached per state object. There is no fine-grained dependency tracking:
+            any change of the store state recomputes the selector, and the new result is compared
+            with the previous one (shallow equality, or the <code>equals</code> option):
           </p>
           <CodeBlock code={computedMemoCode} language="typescript" filename="memoization.ts" />
 
@@ -164,8 +161,8 @@ export function Computed() {
           <ul className="list-disc list-inside text-muted-foreground space-y-2">
             <li><strong>Keep computations pure</strong>: No side effects in computed functions</li>
             <li><strong>Use for derived data</strong>: Totals, filtered lists, aggregations</li>
-            <li><strong>Chain computed values</strong>: Build complex derivations from simpler ones</li>
-            <li><strong>Avoid storing computed data</strong>: Let computed values handle derivation</li>
+            <li><strong>Chain computed values</strong>: Use <code>combineComputed</code> to build on other computed values</li>
+            <li><strong>Clean up</strong>: Call <code>destroy()</code> on computed values you no longer need</li>
           </ul>
         </div>
 

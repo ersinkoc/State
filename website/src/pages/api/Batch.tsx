@@ -1,17 +1,20 @@
 import { CodeBlock } from '@/components/code/CodeBlock';
 
-const batchCode = `import { batch } from '@oxog/state';
+const batchCode = `import { batch, createStore } from '@oxog/state';
 
-// Without batch - 3 re-renders
+const store = createStore({ a: 0, b: 0, c: 0, value: 0 });
+store.subscribe(() => console.log('notified'));
+
+// Without batch - 3 notifications (3 re-renders in React)
 store.setState({ a: 1 });
 store.setState({ b: 2 });
 store.setState({ c: 3 });
 
-// With batch - 1 re-render
+// With batch - 1 notification after the function returns
 batch(() => {
-  store.setState({ a: 1 });
-  store.setState({ b: 2 });
-  store.setState({ c: 3 });
+  store.setState({ a: 10 });
+  store.setState({ b: 20 });
+  store.setState({ c: 30 });
 });
 
 // With return value
@@ -19,7 +22,7 @@ const result = batch(() => {
   store.setState({ value: 42 });
   return 'done';
 });
-// result === 'done'`;
+console.log(result); // 'done'`;
 
 export function Batch() {
   return (
@@ -61,10 +64,10 @@ export function Batch() {
 
           <h2 className="text-2xl font-semibold mb-4">Notes</h2>
           <ul className="list-disc list-inside text-muted-foreground space-y-2">
-            <li>Batching is store-specific - each store maintains its own batch context</li>
-            <li>Listeners are notified once after the batch function completes</li>
+            <li><code>batch</code> is global: every store updated inside it is batched</li>
+            <li>Each store notifies its listeners once, with the latest state, after the outermost batch completes</li>
             <li>Nested batches are supported</li>
-            <li>Useful for updating related state values atomically</li>
+            <li>If the function throws, pending notifications are delivered and the error is rethrown (updates are not rolled back)</li>
           </ul>
         </div>
       </div>

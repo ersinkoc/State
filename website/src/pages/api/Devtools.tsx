@@ -1,100 +1,82 @@
 import { CodeBlock } from '@/components/code/CodeBlock';
 import { Bug, Eye, Clock } from 'lucide-react';
 
-const basicUsageCode = `import { createStore } from '@oxog/state';
-import { devtools } from '@oxog/state';
+const basicUsageCode = `import { createStore, devtools } from '@oxog/state';
 
 const store = createStore({
   count: 0,
-  user: null,
-})
-.use(devtools({
-  name: 'My Store',
-}));
+  user: null as string | null,
+}).use(devtools({ name: 'My Store' }));
 
 // Open Redux DevTools in your browser to:
-// - Inspect current state
-// - View action history
-// - Time-travel debugging
-// - Export/import state`;
+// - Inspect the current state
+// - See every state change (sent as an 'UPDATE' action)
+// - Jump to earlier states, commit, roll back or reset
+// Without the extension the plugin does nothing.`;
 
 const optionsCode = `interface DevtoolsOptions {
-  // Store name in DevTools
-  name: string;
+  // Instance name in DevTools (default: 'OxogState Store')
+  name?: string;
 
-  // Enable/disable (default: true in development)
+  // Connect to DevTools (default: true)
   enabled?: boolean;
 
-  // Include action payloads (default: true)
-  trace?: boolean;
-
-  // Max actions in history (default: 50)
+  // States kept for time travel (default: 50)
   maxAge?: number;
-
-  // Serialize state for DevTools
-  serialize?: {
-    options?: object;
-    replacer?: (key: string, value: unknown) => unknown;
-    reviver?: (key: string, value: unknown) => unknown;
-  };
 }`;
 
-const multipleStoresCode = `// Each store appears separately in DevTools
-const userStore = createStore({ user: null })
+const multipleStoresCode = `import { createStore, devtools } from '@oxog/state';
+
+// Each store appears as a separate instance in DevTools
+const userStore = createStore({ user: null as string | null })
   .use(devtools({ name: 'User Store' }));
 
-const cartStore = createStore({ items: [] })
+const cartStore = createStore({ items: [] as string[] })
   .use(devtools({ name: 'Shopping Cart' }));
 
 const settingsStore = createStore({ theme: 'dark' })
   .use(devtools({ name: 'Settings' }));`;
 
-const productionCode = `const store = createStore({ count: 0 })
-.use(devtools({
-  name: 'App Store',
-  // Only enable in development
-  enabled: process.env.NODE_ENV === 'development',
-}));
+const productionCode = `import { createStore, devtools } from '@oxog/state';
 
-// Or conditionally apply the plugin
-const store = createStore({ count: 0 });
+// The plugin is enabled by default; switch it off for production builds
+const store = createStore({ count: 0 }).use(
+  devtools({
+    name: 'App Store',
+    enabled: process.env.NODE_ENV === 'development',
+  })
+);
 
+// Or apply the plugin conditionally
+const other = createStore({ count: 0 });
 if (process.env.NODE_ENV === 'development') {
-  store.use(devtools({ name: 'App Store' }));
+  other.use(devtools({ name: 'Other Store' }));
 }`;
 
-const actionNamesCode = `const store = createStore({
-  count: 0,
-}, {
-  // Action names appear in DevTools
-  increment: (state) => ({ count: state.count + 1 }),
-  decrement: (state) => ({ count: state.count - 1 }),
-  setCount: (state, value: number) => ({ count: value }),
-});
+const actionNamesCode = `import { createStore, devtools } from '@oxog/state';
 
-store.use(devtools({ name: 'Counter' }));
+const store = createStore(
+  { count: 0 },
+  {
+    increment: (state) => ({ count: state.count + 1 }),
+    setCount: (_state, value: number) => ({ count: value }),
+  }
+).use(devtools({ name: 'Counter' }));
 
-// DevTools shows:
-// - Counter/increment
-// - Counter/decrement
-// - Counter/setCount (with payload)`;
+store.increment();
+store.setCount(10);
 
-const timeTravelCode = `// DevTools features for debugging:
+// DevTools shows two 'UPDATE' actions (each carrying the previous state);
+// action names and arguments are not sent.`;
 
-// 1. State inspection - View current state tree
-// 2. Action log - See all dispatched actions
-// 3. Time travel - Jump to any previous state
-// 4. State diff - See what changed per action
-// 5. Export/Import - Save and restore state snapshots
-
-// Jump to a specific state programmatically
-store.devtools?.jumpToState(5); // Jump to state at index 5
-
-// Pause recording
-store.devtools?.pause();
-
-// Resume recording
-store.devtools?.resume();`;
+const timeTravelCode = `// Supported DevTools commands:
+// - Jump to state / jump to action: applies the state DevTools sends
+// - Commit: makes the current state the new starting point
+// - Rollback: returns to the last committed state
+// - Reset: store.reset() (back to the initial state)
+//
+// Changes made by these commands are not sent back to DevTools as new actions.
+// The connection is closed when the store is destroyed.`;
 
 export function Devtools() {
   return (
@@ -155,9 +137,9 @@ export function Devtools() {
           </p>
           <CodeBlock code={productionCode} language="typescript" />
 
-          <h2 className="text-2xl font-semibold mb-4 mt-8">Action Names</h2>
+          <h2 className="text-2xl font-semibold mb-4 mt-8">What DevTools Shows</h2>
           <p className="text-muted-foreground mb-4">
-            Named actions appear with meaningful names in DevTools:
+            Every state change is sent as an <code>UPDATE</code> action, whatever caused it:
           </p>
           <CodeBlock code={actionNamesCode} language="typescript" />
 
@@ -166,7 +148,7 @@ export function Devtools() {
             Time Travel Debugging
           </h2>
           <p className="text-muted-foreground mb-4">
-            DevTools enables powerful debugging capabilities:
+            The plugin handles these DevTools commands:
           </p>
           <CodeBlock code={timeTravelCode} language="typescript" />
 
@@ -174,11 +156,11 @@ export function Devtools() {
             <h4 className="font-semibold mb-2">DevTools Features</h4>
             <ul className="grid grid-cols-2 gap-2 text-muted-foreground">
               <li>State inspection</li>
-              <li>Action history</li>
-              <li>Time travel</li>
-              <li>State diff</li>
-              <li>Export/Import</li>
-              <li>Action filtering</li>
+              <li>Change history</li>
+              <li>Jump to state/action</li>
+              <li>Commit / rollback</li>
+              <li>Reset</li>
+              <li>Multiple instances</li>
             </ul>
           </div>
         </div>

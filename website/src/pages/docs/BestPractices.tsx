@@ -3,6 +3,13 @@ import { ArrowLeft, CheckCircle2, XCircle, Lightbulb, AlertTriangle } from 'luci
 import { CodeBlock } from '@/components/code/CodeBlock';
 
 const storeOrganizationGood = `// stores/userStore.ts
+import { createStore } from '@oxog/state';
+
+interface User {
+  name: string;
+  email: string;
+}
+
 export const userStore = createStore({
   user: null as User | null,
   isLoading: false,
@@ -16,9 +23,9 @@ export const settingsStore = createStore({
   notifications: true,
 });
 
-// stores/index.ts - Export all stores
-export { userStore } from './userStore';
-export { settingsStore } from './settingsStore';`;
+// stores/index.ts - re-export all stores from one place
+// export { userStore } from './userStore';
+// export { settingsStore } from './settingsStore';`;
 
 const storeOrganizationBad = `// DON'T: Giant monolithic store
 const store = createStore({
@@ -35,7 +42,10 @@ const store = createStore({
   // ... 50 more properties
 });`;
 
-const selectorsGood = `// Use granular selectors
+const selectorsGood = `import { useStore } from '@oxog/state';
+import { userStore } from './stores';
+
+// Use granular selectors
 function UserProfile() {
   const name = useStore(userStore, (s) => s.user?.name);
   const email = useStore(userStore, (s) => s.user?.email);
@@ -48,11 +58,14 @@ function UserProfile() {
   );
 }`;
 
-const selectorsBad = `// DON'T: Select entire state when you only need parts
+const selectorsBad = `import { useStore } from '@oxog/state';
+import { userStore } from './stores';
+
+// DON'T: Select entire state when you only need parts
 function UserProfile() {
   const state = useStore(userStore);
 
-  // This re-renders on ANY state change, even unrelated ones
+  // This re-renders on ANY state change, even unrelated ones (isLoading, error)
   return (
     <div>
       <h1>{state.user?.name}</h1>
@@ -61,23 +74,35 @@ function UserProfile() {
   );
 }`;
 
-const actionsGood = `const todoStore = createStore({
-  todos: [] as Todo[],
-  filter: 'all' as Filter,
-}, {
-  // Pure actions - only transform state
-  addTodo: (state, text: string) => ({
-    todos: [...state.todos, { id: Date.now(), text, done: false }],
-  }),
+const actionsGood = `import { createStore } from '@oxog/state';
 
-  toggleTodo: (state, id: number) => ({
-    todos: state.todos.map(t =>
-      t.id === id ? { ...t, done: !t.done } : t
-    ),
-  }),
+interface Todo {
+  id: number;
+  text: string;
+  done: boolean;
+}
+type Filter = 'all' | 'active' | 'done';
 
-  setFilter: (state, filter: Filter) => ({ filter }),
-});
+const todoStore = createStore(
+  {
+    todos: [] as Todo[],
+    filter: 'all' as Filter,
+    isLoading: false,
+    error: null as string | null,
+  },
+  {
+    // Pure actions - only transform state
+    addTodo: (state, text: string) => ({
+      todos: [...state.todos, { id: Date.now(), text, done: false }],
+    }),
+
+    toggleTodo: (state, id: number) => ({
+      todos: state.todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t)),
+    }),
+
+    setFilter: (_state, filter: Filter) => ({ filter }),
+  }
+);
 
 // Side effects happen outside the store
 async function fetchTodos() {
@@ -86,44 +111,52 @@ async function fetchTodos() {
     const todos = await api.getTodos();
     todoStore.setState({ todos, isLoading: false });
   } catch (error) {
-    todoStore.setState({ error: error.message, isLoading: false });
+    todoStore.setState({ error: (error as Error).message, isLoading: false });
   }
 }`;
 
-const batchingCode = `import { batch } from '@oxog/state';
+const batchingCode = `import { batch, createStore } from '@oxog/state';
 
-// Without batching: 3 re-renders
-function resetApp() {
-  userStore.setState({ user: null });
-  settingsStore.setState({ theme: 'light' });
-  todoStore.setState({ todos: [] });
+const formStore = createStore({ name: '', email: '', submitted: false });
+
+// Without batching: 3 notifications
+function resetFormUnbatched() {
+  formStore.setState({ name: '' });
+  formStore.setState({ email: '' });
+  formStore.setState({ submitted: false });
 }
 
-// With batching: 1 re-render
-function resetApp() {
+// With batching: 1 notification (each store updated inside notifies once)
+function resetForm() {
   batch(() => {
-    userStore.setState({ user: null });
-    settingsStore.setState({ theme: 'light' });
-    todoStore.setState({ todos: [] });
+    formStore.setState({ name: '' });
+    formStore.setState({ email: '' });
+    formStore.setState({ submitted: false });
   });
-}`;
+}
 
-const derivedStateCode = `// DON'T: Store derived state
-const store = createStore({
+// Or, simpler: one setState with several keys
+formStore.setState({ name: '', email: '', submitted: false });`;
+
+const derivedStateCode = `import { createStore, useStore } from '@oxog/state';
+
+interface Item {
+  price: number;
+}
+
+// DON'T: Store derived state
+const badStore = createStore({
   items: [] as Item[],
   total: 0, // Derived from items - will get out of sync!
 });
 
-// DO: Compute derived state with selectors
+// DO: Derive values with selectors (or computed())
 const store = createStore({
   items: [] as Item[],
 });
 
-// Derived values as selectors
 function useTotal() {
-  return useStore(store, (s) =>
-    s.items.reduce((sum, item) => sum + item.price, 0)
-  );
+  return useStore(store, (s) => s.items.reduce((sum, item) => sum + item.price, 0));
 }
 
 function useItemCount() {
@@ -188,7 +221,7 @@ export function BestPractices() {
             Batching Updates
           </h2>
           <p className="text-muted-foreground mb-4">
-            Use batch() when updating multiple stores to prevent unnecessary re-renders:
+            Use <code>batch()</code> to turn several <code>setState</code> calls into one notification per store:
           </p>
           <CodeBlock code={batchingCode} language="typescript" />
 

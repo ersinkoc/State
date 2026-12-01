@@ -9,7 +9,7 @@ const signatureCode = `function useStoreSelector<TState, TSelectors extends Reco
 
 const basicUsageCode = `import { createStore, useStoreSelector } from '@oxog/state';
 
-const store = createStore({
+export const store = createStore({
   users: [
     { id: 1, name: 'Alice', active: true },
     { id: 2, name: 'Bob', active: false },
@@ -21,11 +21,11 @@ const store = createStore({
 });
 
 function Dashboard() {
-  // Select multiple derived values with independent subscriptions
+  // Select several derived values through one subscription
   const { userCount, activeCount, totalRevenue } = useStoreSelector(store, {
-    userCount: s => s.users.length,
-    activeCount: s => s.users.filter(u => u.active).length,
-    totalRevenue: s => s.orders.reduce((sum, o) => sum + o.total, 0),
+    userCount: (s) => s.users.length,
+    activeCount: (s) => s.users.filter((u) => u.active).length,
+    totalRevenue: (s) => s.orders.reduce((sum, o) => sum + o.total, 0),
   });
 
   return (
@@ -38,15 +38,14 @@ function Dashboard() {
 }`;
 
 const independentSubscriptionsCode = `import { useStoreSelector } from '@oxog/state';
+import { store } from './store';
 
 function Stats() {
-  // Each selector creates an independent subscription
-  // Component only re-renders when selected values change
+  // All selectors run on every store change; the component re-renders only
+  // when at least one result differs (each value is compared shallowly)
   const stats = useStoreSelector(store, {
-    // Only re-renders when users.length changes
-    totalUsers: s => s.users.length,
-    // Only re-renders when an order total changes
-    avgOrderValue: s => {
+    totalUsers: (s) => s.users.length,
+    avgOrderValue: (s) => {
       const total = s.orders.reduce((sum, o) => sum + o.total, 0);
       return s.orders.length ? total / s.orders.length : 0;
     },
@@ -61,17 +60,18 @@ function Stats() {
 }`;
 
 const typeInferenceCode = `import { useStoreSelector } from '@oxog/state';
+import { store } from './store';
 
-// Types are automatically inferred
-const result = useStoreSelector(store, {
-  count: s => s.users.length,      // number
-  names: s => s.users.map(u => u.name), // string[]
-  first: s => s.users[0],          // User | undefined
-});
+function Names() {
+  // Types are inferred from the selectors
+  const result = useStoreSelector(store, {
+    count: (s) => s.users.length,            // number
+    names: (s) => s.users.map((u) => u.name), // string[]
+    first: (s) => s.users[0],                 // { id: number; name: string; active: boolean }
+  });
 
-// result.count is number
-// result.names is string[]
-// result.first is User | undefined`;
+  return <p>{result.count}: {result.names.join(', ')} (first: {result.first?.name})</p>;
+}`;
 
 export function UseStoreSelector() {
   return (
@@ -84,7 +84,7 @@ export function UseStoreSelector() {
           </span>
         </div>
         <p className="text-xl text-muted-foreground mb-8">
-          Select multiple values with named selectors, each tracked independently
+          Select multiple values with named selectors in one subscription
         </p>
 
         <div className="prose prose-slate dark:prose-invert max-w-none">
@@ -94,9 +94,10 @@ export function UseStoreSelector() {
           <h2 className="text-2xl font-semibold mb-4">Description</h2>
           <p className="text-muted-foreground mb-4">
             <code>useStoreSelector</code> allows you to select multiple derived values
-            from the store using named selectors. Each selector creates an independent
-            subscription, so the component only re-renders when the specific selected
-            values change.
+            from the store using named selectors. It uses a single <code>useStore</code> subscription:
+            on each store change every selector runs, and the previous result object is kept while
+            every value is shallowly equal, so the component only re-renders when a selected value
+            changes.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Parameters</h2>
@@ -125,9 +126,9 @@ export function UseStoreSelector() {
           <h2 className="text-2xl font-semibold mb-4">Basic Usage</h2>
           <CodeBlock code={basicUsageCode} language="typescript" filename="Dashboard.tsx" />
 
-          <h2 className="text-2xl font-semibold mb-4">Independent Subscriptions</h2>
+          <h2 className="text-2xl font-semibold mb-4">Re-render Behavior</h2>
           <p className="text-muted-foreground mb-4">
-            Each selector tracks its dependencies independently:
+            Results are compared value by value:
           </p>
           <CodeBlock code={independentSubscriptionsCode} language="typescript" filename="Stats.tsx" />
 
@@ -146,9 +147,10 @@ export function UseStoreSelector() {
           <div className="mt-8 p-4 bg-muted rounded-lg">
             <h4 className="font-semibold mb-2">Performance Note</h4>
             <p className="text-muted-foreground">
-              Unlike selecting an object with <code>useStore</code>, <code>useStoreSelector</code>
-              tracks each selector independently. This means changing <code>users</code> won't
-              trigger a re-render if only <code>orders</code> selector is affected.
+              Selectors run on every store change, so keep them cheap or derive expensive values
+              with <code>computed</code>. Each value is compared shallowly, so a selector may return a
+              new array with the same items (an object selected with <code>useStore</code> compares
+              its values by reference).
             </p>
           </div>
         </div>

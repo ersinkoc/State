@@ -4,168 +4,160 @@ import { Puzzle, Zap, Sparkles } from 'lucide-react';
 const persistCode = `import { createStore, persist } from '@oxog/state';
 
 const store = createStore({
-  user: null,
+  user: null as string | null,
   theme: 'light',
-})
-.use(persist({
-  key: 'app-state',
-  storage: localStorage,
-  // v1.2.0 Enhanced options
-  version: 1,
-  migrate: (state, version) => {
-    // Migration logic between versions
-    return state;
-  },
-  partialize: (state) => ({ theme: state.theme }), // Only persist theme
-  encrypt: (data) => btoa(data),  // Optional encryption
-  decrypt: (data) => atob(data),
-  writeDebounce: 100, // Debounce writes
-  onRehydrateStorage: (state) => console.log('Hydrated:', state),
-}));`;
+}).use(
+  persist({
+    key: 'app-state',
+    storage: localStorage,
+    version: 1,
+    migrate: (state, version) => {
+      // Migration logic for data saved with an older version
+      return state as { user: string | null; theme: string };
+    },
+    partialize: (state) => ({ theme: state.theme }), // Only persist theme
+    encrypt: (data) => btoa(data), // Optional transform of the stored string
+    decrypt: (data) => atob(data),
+    writeDebounce: 100, // Debounce writes (ms)
+    onRehydrateStorage: (state) => console.log('Hydrated:', state),
+  })
+);`;
 
 const historyCode = `import { createStore, history, hasHistory } from '@oxog/state';
 
 const store = createStore({
   count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-})
-.use(history({ limit: 50 }));
+  $increment: (state: { count: number }) => ({ count: state.count + 1 }),
+}).use(history({ limit: 50 }));
 
-// Undo last change
-store.undo();
+store.increment();
 
-// Redo last undone change
-store.redo();
-
-// Check if store has history plugin
+// hasHistory() checks for the plugin and narrows the type
 if (hasHistory(store)) {
-  console.log('Can undo:', store.canUndo());
-  console.log('Can redo:', store.canRedo());
+  store.undo(); // count: 0
+  store.redo(); // count: 1
+  console.log('Can undo:', store.canUndo()); // true
+  console.log('Can redo:', store.canRedo()); // false
 }`;
 
 const syncCode = `import { createStore, sync, triggerSync } from '@oxog/state';
 
 const store = createStore({
-  todos: [],
-})
-.use(sync({
-  channel: 'app-state',
-}));
+  todos: [] as string[],
+}).use(sync({ channel: 'app-state' }));
 
-// Manually trigger sync to other tabs
-triggerSync(store);`;
+// Changes are broadcast automatically; this re-sends the current state
+triggerSync(store, 'app-state');`;
 
 const loggerCode = `import { createStore, logger, createLogger } from '@oxog/state';
 
 // Simple logger
-const store = createStore({ count: 0 })
-  .use(logger());
+const store = createStore({ count: 0 }).use(logger());
 
-// Custom logger with options
-const customLogger = createLogger({
-  level: 'debug',
+// Reusable logger with preset options
+const customLogger = createLogger<{ count: number }>({
   collapsed: true,
   diff: true,
   timestamp: true,
-  filter: (action, state) => state.count > 0,
+  filter: (state) => state.count > 0, // skip changes where this returns false
 });
 
-const store2 = createStore({ count: 0 }).use(customLogger);`;
+const store2 = createStore({ count: 0 }).use(customLogger({ name: 'Store 2' }));`;
 
 const effectsCode = `import { createStore, effects, createEffect } from '@oxog/state';
 
 const store = createStore({
-  userId: null,
-  user: null,
+  userId: null as string | null,
+  user: null as { name: string } | null,
   loading: false,
-})
-.use(effects({
-  // Effect runs when userId changes
-  fetchUser: createEffect(
-    (state) => state.userId,
-    async (userId, { setState, signal }) => {
-      if (!userId) return;
-      setState({ loading: true });
+}).use(
+  effects({
+    effects: [
+      // Runs when userId changes
+      createEffect(
+        'fetchUser',
+        (state) => state.userId,
+        async (userId, _prev, { setState, signal }) => {
+          if (!userId) return;
+          setState({ loading: true });
 
-      const res = await fetch(\`/api/users/\${userId}\`, { signal });
-      const user = await res.json();
+          const res = await fetch(\`/api/users/\${userId}\`, { signal });
+          const user = await res.json();
 
-      setState({ user, loading: false });
-    },
-    { debounce: 300 }
-  ),
-}));`;
+          setState({ user, loading: false }); // ignored if a newer run started
+        },
+        { debounce: 300 }
+      ),
+    ],
+  })
+);`;
 
-const validateCode = `import { createStore, validate, createValidator, combineValidators } from '@oxog/state';
-
-// Simple validation
-const store = createStore({
-  email: '',
-  age: 0,
-})
-.use(validate({
-  validator: (state) => {
-    const errors = [];
-    if (!state.email.includes('@')) {
-      errors.push({ field: 'email', message: 'Invalid email' });
-    }
-    if (state.age < 0 || state.age > 150) {
-      errors.push({ field: 'age', message: 'Invalid age' });
-    }
-    return { valid: errors.length === 0, errors };
-  },
-  timing: 'before', // 'before' | 'after' | 'both'
-  onError: (errors) => console.error('Validation failed:', errors),
-}));
-
-// Using Zod schema
+const validateCode = `import { createStore, validate, createValidator, combineValidators, type ValidationAPI } from '@oxog/state';
 import { z } from 'zod';
 
+// Validator functions
+const rules = combineValidators<{ email: string; age: number }>(
+  createValidator((s) => s.email.includes('@'), 'Invalid email'),
+  createValidator((s) => s.age >= 0 && s.age <= 150, 'Invalid age')
+);
+
+const store = createStore({ email: '', age: 0 }).use(
+  validate({
+    schema: rules,
+    on: 'change', // 'change' (default) | 'manual'
+    onError: (errors) => console.error('Validation failed:', errors),
+  })
+);
+
+// Using a Zod schema
 const schema = z.object({
   email: z.string().email(),
   age: z.number().min(0).max(150),
 });
 
-const zodStore = createStore({ email: '', age: 0 })
-  .use(validate({ schema }));`;
+const zodStore = createStore({ email: '', age: 0 }).use(validate({ schema }));
+console.log((zodStore as typeof zodStore & ValidationAPI).validate().valid); // false`;
 
-const customPluginCode = `import type { Plugin } from '@oxog/state';
+const customPluginCode = `import { createStore, type Plugin } from '@oxog/state';
 
-const analyticsPlugin: Plugin = {
-  name: 'analytics',
-  version: '1.0.0',
+function analyticsPlugin<TState>(): Plugin<TState> {
+  return {
+    name: 'analytics',
+    version: '1.0.0',
 
-  install(store) {
-    store.subscribe((state, prevState) => {
-      // Track state changes
-      analytics.track('state_changed', {
-        from: prevState,
-        to: state,
-      });
-    });
-  },
+    install(store) {
+      // Called when the plugin is registered with store.use()
+      console.log('initial state', store.getState());
+    },
 
-  onStateChange(state, prevState) {
-    // Called on every state change
-  },
+    onStateChange(state, prevState) {
+      // Called on every state change
+      analytics.track('state_changed', { from: prevState, to: state });
+    },
 
-  onDestroy() {
-    // Cleanup when store is destroyed
-  },
-};
+    onError(error) {
+      // Errors thrown by listeners
+      console.error(error);
+    },
 
-const store = createStore({ count: 0 }).use(analyticsPlugin);`;
+    onDestroy() {
+      // Cleanup when the store is destroyed
+    },
+  };
+}
+
+const store = createStore({ count: 0 }).use(analyticsPlugin());`;
 
 const plugins = [
   {
     name: 'persist',
-    description: 'Persist state to localStorage/sessionStorage with encryption, migration, and versioning support',
+    description: 'Persist state to localStorage, sessionStorage or custom storage, with versioned migrations and optional encrypt/decrypt hooks',
     code: persistCode,
     isNew: false,
   },
   {
     name: 'history',
-    description: 'Undo/redo functionality with time travel debugging',
+    description: 'Undo/redo with a configurable limit',
     code: historyCode,
     isNew: false,
   },
@@ -246,10 +238,10 @@ export function Plugins() {
             <h4 className="font-semibold mb-2">Plugin Lifecycle</h4>
             <ul className="list-disc list-inside text-muted-foreground space-y-1">
               <li><code>install(store, options)</code> - Called when plugin is registered</li>
-              <li><code>onInit(store)</code> - Called after all plugins are installed</li>
+              <li><code>onInit(store)</code> - Called right after <code>install</code></li>
               <li><code>onStateChange(state, prevState)</code> - Called on state change</li>
-              <li><code>onError(error)</code> - Called when an error occurs</li>
-              <li><code>onDestroy()</code> - Called when plugin is unregistered</li>
+              <li><code>onError(error)</code> - Called when a listener throws</li>
+              <li><code>onDestroy()</code> - Called when the store is destroyed</li>
             </ul>
           </div>
         </div>

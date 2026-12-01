@@ -2,7 +2,13 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft, Shield, Code2 } from 'lucide-react';
 import { CodeBlock } from '@/components/code/CodeBlock';
 
-const basicTypesCode = `import { createStore, useStore } from '@oxog/state';
+const basicTypesCode = `import { createStore } from '@oxog/state';
+
+interface User {
+  id: string;
+  name: string;
+  email: string;
+}
 
 // Define your state type
 interface AppState {
@@ -11,52 +17,63 @@ interface AppState {
   items: string[];
 }
 
-interface User {
-  id: string;
-  name: string;
-  email: string;
-}
-
-// Create a fully typed store
+// Create a typed store
 const store = createStore<AppState>({
   count: 0,
   user: null,
   items: [],
-});`;
+});
 
-const actionsTypesCode = `interface CounterState {
+store.setState({ user: { id: '1', name: 'Ada', email: 'ada@example.com' } }); // OK
+// store.setState({ count: '1' }); // Error: string is not assignable to number`;
+
+const actionsTypesCode = `import { createStore } from '@oxog/state';
+
+interface CounterState {
   count: number;
 }
 
-interface CounterActions {
-  increment: () => void;
-  decrement: () => void;
-  setCount: (value: number) => void;
-}
+const initialState: CounterState = { count: 0 };
 
-const store = createStore<CounterState>({
-  count: 0,
-}, {
+// Actions passed as the second argument get a typed \`state\` parameter,
+// and the bound actions are typed from their definitions
+const store = createStore(initialState, {
   increment: (state) => ({ count: state.count + 1 }),
   decrement: (state) => ({ count: state.count - 1 }),
-  setCount: (state, value: number) => ({ count: value }),
+  setCount: (_state, value: number) => ({ count: value }),
 });
 
-// Type-safe action calls
-store.getState().increment();  // OK
-store.getState().setCount(10); // OK
-store.getState().setCount("10"); // Error: string not assignable to number`;
+// Type-safe action calls, on the store and on the state
+store.increment();              // OK
+store.getState().setCount(10);  // OK
+// store.setCount('10');        // Error: string is not assignable to number
 
-const selectorTypesCode = `interface AppState {
+// Inline ($-prefixed) actions need an annotated state parameter
+const inline = createStore({
+  count: 0,
+  $double: (state: CounterState) => ({ count: state.count * 2 }),
+});
+inline.double();`;
+
+const selectorTypesCode = `import { createStore, useStore } from '@oxog/state';
+
+interface User {
+  id: string;
+  name: string;
+}
+
+interface AppState {
   users: User[];
   selectedId: string | null;
 }
+
+const store = createStore<AppState>({ users: [], selectedId: null });
 
 // Selector with inferred return type
 function useSelectedUser() {
   return useStore(store, (state) => {
     if (!state.selectedId) return null;
-    return state.users.find(u => u.id === state.selectedId);
+    return state.users.find((u) => u.id === state.selectedId);
   }); // Type: User | null | undefined
 }
 
@@ -73,54 +90,40 @@ function useUserState() {
   return { users, selectedId };
 }`;
 
-const pluginTypesCode = `import type { Plugin, Store } from '@oxog/state';
+const pluginTypesCode = `import { createStore, type Plugin, type Store } from '@oxog/state';
 
-// Typed plugin definition
-interface LoggerOptions {
+interface ConsoleOptions {
   prefix?: string;
-  logLevel?: 'debug' | 'info' | 'warn' | 'error';
 }
 
-const loggerPlugin: Plugin<LoggerOptions> = {
-  name: 'logger',
-  version: '1.0.0',
+// A plugin is an object with a name, a version and install(store, options)
+function consolePlugin<TState>(options: ConsoleOptions = {}): Plugin<TState> {
+  const prefix = options.prefix ?? '[Store]';
+  return {
+    name: 'console-plugin',
+    version: '1.0.0',
+    install(store: Store<TState>) {
+      store.subscribe((state, prevState) => {
+        console.info(\`\${prefix} State changed:\`, { prevState, state });
+      });
+    },
+    onError(error) {
+      console.error(prefix, error);
+    },
+  };
+}
 
-  install(store: Store<unknown>, options?: LoggerOptions) {
-    const prefix = options?.prefix || '[Store]';
-    const level = options?.logLevel || 'info';
+// The state type is inferred from the store
+const store = createStore({ count: 0 }).use(consolePlugin({ prefix: '[Counter]' }));`;
 
-    store.subscribe((state, prevState) => {
-      console[level](\`\${prefix} State changed:\`, { prevState, state });
-    });
-  },
-};
-
-// Usage with type inference
-const store = createStore({ count: 0 })
-  .use(loggerPlugin, { prefix: '[Counter]', logLevel: 'debug' });`;
-
-const strictModeCode = `// tsconfig.json
-{
+const strictModeCode = `{
   "compilerOptions": {
     "strict": true,
-    "noImplicitAny": true,
-    "strictNullChecks": true,
-    "strictFunctionTypes": true,
+    "noUncheckedIndexedAccess": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true
   }
-}
-
-// With strict mode, you get better type inference
-const store = createStore({
-  count: 0,
-  name: '', // inferred as string, not any
-});
-
-// Strict null checks catch potential issues
-const user = store.getState().user; // User | null
-user.name; // Error: Object is possibly 'null'
-user?.name; // OK: string | undefined`;
+}`;
 
 export function TypeScript() {
   return (
@@ -128,7 +131,7 @@ export function TypeScript() {
       <div className="max-w-4xl mx-auto">
         <h1 className="text-4xl font-bold mb-4">TypeScript</h1>
         <p className="text-xl text-muted-foreground mb-8">
-          First-class TypeScript support with full type inference
+          TypeScript types for stores, actions, selectors and plugins
         </p>
 
         <div className="prose prose-slate dark:prose-invert max-w-none">
@@ -137,8 +140,8 @@ export function TypeScript() {
             <div>
               <h3 className="font-semibold mb-1">Built with TypeScript</h3>
               <p className="text-sm text-muted-foreground">
-                @oxog/state is written in TypeScript with strict mode enabled.
-                Get full type safety and autocompletion out of the box.
+                @oxog/state is written in TypeScript with strict mode enabled and ships its own
+                type definitions.
               </p>
             </div>
           </div>
@@ -154,7 +157,7 @@ export function TypeScript() {
 
           <h2 className="text-2xl font-semibold mb-4 mt-8">Typed Actions</h2>
           <p className="text-muted-foreground mb-4">
-            Actions are fully typed with parameters and return types:
+            Actions defined in the second argument of <code>createStore</code> are typed from their definitions:
           </p>
           <CodeBlock code={actionsTypesCode} language="typescript" filename="actions.ts" />
 
@@ -166,27 +169,33 @@ export function TypeScript() {
 
           <h2 className="text-2xl font-semibold mb-4 mt-8">Plugin Types</h2>
           <p className="text-muted-foreground mb-4">
-            Plugins can be fully typed with their options:
+            Write a plugin as a function that returns a <code>Plugin</code>:
           </p>
           <CodeBlock code={pluginTypesCode} language="typescript" filename="plugin.ts" />
 
           <h2 className="text-2xl font-semibold mb-4 mt-8">Strict Mode</h2>
           <p className="text-muted-foreground mb-4">
-            For the best experience, enable TypeScript strict mode:
+            The examples on this site are checked with TypeScript strict mode:
           </p>
           <CodeBlock code={strictModeCode} language="json" filename="tsconfig.json" />
 
           <div className="mt-8 p-4 bg-muted rounded-lg">
             <h4 className="font-semibold mb-2">Type Exports</h4>
             <p className="text-muted-foreground mb-2">
-              All types are exported from the main package:
+              Commonly used types exported from the main package:
             </p>
             <CodeBlock
               code={`import type {
   Store,
   Plugin,
-  StateSelector,
-  Subscriber
+  Selector,
+  Listener,
+  EqualityFn,
+  CreatedStore,
+  DeepPartial,
+  StorageLike,
+  HistoryStore,
+  ValidationAPI,
 } from '@oxog/state';`}
               language="typescript"
             />

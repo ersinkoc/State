@@ -2,83 +2,75 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft } from 'lucide-react';
 
-const signatureCode = `function createSlice<N extends string, S extends object>(
-  name: N,
-  initialState: S
-): { [K in N]: S }`;
+const signatureCode = `function createSlice<TState = any, TSlice extends Partial<TState> = Partial<TState>>(
+  name: string,
+  creator: (set: SetSlice<TState>, get: GetSlice<TState>, store: Store<TState>) => TSlice
+): SliceDefinition<TState, TSlice>
 
-const basicUsageCode = `import { createStore, createSlice } from '@oxog/state';
+type SetSlice<TState> = (partial: Partial<TState> | ((state: TState) => Partial<TState>)) => void;
+type GetSlice<TState> = () => TState;
 
-// Create a user slice
-const userSlice = createSlice('user', {
+interface SliceDefinition<TState, TSlice> {
+  name: string;
+  creator: SliceCreator<TState, TSlice>;
+}`;
+
+const basicUsageCode = `import { createSlice, combineSlices } from '@oxog/state';
+
+const userSlice = createSlice('user', (set) => ({
   name: '',
   email: '',
   isLoggedIn: false,
-  $login: (state, name: string, email: string) => ({
-    name,
-    email,
-    isLoggedIn: true,
-  }),
-  $logout: () => ({
-    name: '',
-    email: '',
-    isLoggedIn: false,
-  }),
-});
+  login: (name: string, email: string) => set({ name, email, isLoggedIn: true }),
+  logout: () => set({ name: '', email: '', isLoggedIn: false }),
+}));
 
-// Combine with store
-const store = createStore({
-  ...userSlice,
-  // Add more slices or state
-});
+export const store = combineSlices(userSlice);
 
-// Access: store.getState().user.name
-// Actions: store.getState().user.login('John', 'john@example.com')`;
+store.login('John', 'john@example.com');
+console.log(store.getState().name); // 'John'`;
 
-const multipleSlicesCode = `import { createStore, createSlice } from '@oxog/state';
+const multipleSlicesCode = `import { createSlice, combineSlices, resetSlices } from '@oxog/state';
 
-const userSlice = createSlice('user', {
+const userSlice = createSlice('user', (set) => ({
   name: '',
-  $setName: (state, name: string) => ({ name }),
-});
+  setName: (name: string) => set({ name }),
+}));
 
-const cartSlice = createSlice('cart', {
+const cartSlice = createSlice('cart', (set, get) => ({
   items: [] as Array<{ id: string; qty: number }>,
-  $addItem: (state, id: string) => ({
-    items: [...state.items, { id, qty: 1 }],
-  }),
-});
+  addItem: (id: string) => set({ items: [...get().items, { id, qty: 1 }] }),
+}));
 
-const settingsSlice = createSlice('settings', {
+const settingsSlice = createSlice('settings', (set, get) => ({
   theme: 'light' as 'light' | 'dark',
-  $toggleTheme: (state) => ({
-    theme: state.theme === 'light' ? 'dark' : 'light',
-  }),
-});
+  toggleTheme: () => set({ theme: get().theme === 'light' ? 'dark' : 'light' }),
+}));
 
-// Combine all slices
-const store = createStore({
-  ...userSlice,
-  ...cartSlice,
-  ...settingsSlice,
-});
+// Combine all slices: one flat state object, actions on the store
+const store = combineSlices(userSlice, cartSlice, settingsSlice);
 
-// Type-safe access
-const userName = store.getState().user.name;
-const cartItems = store.getState().cart.items;
-const theme = store.getState().settings.theme;`;
+store.setName('Ada');
+store.addItem('book');
+store.toggleTheme();
+
+const { name, items, theme } = store.getState();
+console.log(name, items.length, theme); // Ada 1 dark
+
+// Reset only the cart slice
+resetSlices(store, 'cart');
+console.log(store.getState().items); // []`;
 
 const withReactCode = `import { useStore } from '@oxog/state';
+import { store } from './store';
 
 function UserProfile() {
-  const name = useStore(store, (s) => s.user.name);
-  const isLoggedIn = useStore(store, (s) => s.user.isLoggedIn);
-  const login = useStore(store, (s) => s.user.login);
-  const logout = useStore(store, (s) => s.user.logout);
+  const name = useStore(store, (s) => s.name);
+  const isLoggedIn = useStore(store, (s) => s.isLoggedIn);
 
   if (!isLoggedIn) {
     return (
-      <button onClick={() => login('John', 'john@example.com')}>
+      <button onClick={() => store.login('John', 'john@example.com')}>
         Login
       </button>
     );
@@ -87,26 +79,25 @@ function UserProfile() {
   return (
     <div>
       <p>Welcome, {name}!</p>
-      <button onClick={logout}>Logout</button>
+      <button onClick={() => store.logout()}>Logout</button>
     </div>
   );
 }`;
 
-const typesCode = `import { createSlice, InferSliceState, InferSliceActions } from '@oxog/state';
+const typesCode = `// Build a store from slices
+function combineSlices(...slices: SliceDefinition[]): Store<CombinedState> & CombinedState;
 
-const counterSlice = createSlice('counter', {
-  count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-  $set: (state, value: number) => ({ count: value }),
-});
+// Keep a slice's state under state[namespace]; its actions stay on the store
+function createNamespacedSlice(
+  namespace: string,
+  creator: (set: (partial) => void, get: () => TSlice) => TSlice
+): SliceDefinition;
 
-// Infer state type
-type CounterState = InferSliceState<typeof counterSlice>;
-// { counter: { count: number } }
+// Add slices to an existing store (returns the same store object)
+function extendStore(store: Store<TState>, ...slices: SliceDefinition[]): Store<...> & CombinedState;
 
-// Infer actions type
-type CounterActions = InferSliceActions<typeof counterSlice>;
-// { counter: { increment: () => void; set: (value: number) => void } }`;
+// Reset the state of the named slices (stores built with combineSlices / extendStore)
+function resetSlices(store: Store<TState>, ...sliceNames: string[]): void;`;
 
 export function CreateSlice() {
   return (
@@ -119,7 +110,7 @@ export function CreateSlice() {
           </span>
         </div>
         <p className="text-xl text-muted-foreground mb-8">
-          Create namespaced state slices for modular store organization
+          Define modular pieces of state and actions to combine into one store
         </p>
 
         <div className="prose prose-slate dark:prose-invert max-w-none">
@@ -128,9 +119,11 @@ export function CreateSlice() {
 
           <h2 className="text-2xl font-semibold mb-4">Description</h2>
           <p className="text-muted-foreground mb-4">
-            <code>createSlice</code> creates a namespaced piece of state that can be
-            combined with other slices to form a complete store. Each slice has its
-            own state and actions, isolated under a namespace.
+            <code>createSlice</code> returns a slice definition: a name plus a creator function.
+            The creator receives <code>set</code> and <code>get</code> (for the whole store state)
+            and returns the slice's initial values and its action functions.{' '}
+            <code>combineSlices</code> runs the creators, puts every value into one flat state
+            object and attaches every function as a method of the returned store.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Parameters</h2>
@@ -146,12 +139,12 @@ export function CreateSlice() {
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>name</code></td>
                 <td className="py-2 pr-4"><code>string</code></td>
-                <td className="py-2">Namespace for the slice</td>
+                <td className="py-2">Slice name, used by <code>resetSlices</code></td>
               </tr>
               <tr className="border-b border-border">
-                <td className="py-2 pr-4"><code>initialState</code></td>
-                <td className="py-2 pr-4"><code>object</code></td>
-                <td className="py-2">Initial state and actions for the slice</td>
+                <td className="py-2 pr-4"><code>creator</code></td>
+                <td className="py-2 pr-4"><code>(set, get, store) =&gt; object</code></td>
+                <td className="py-2">Returns the slice's state values and action functions</td>
               </tr>
             </tbody>
           </table>
@@ -168,16 +161,17 @@ export function CreateSlice() {
           <h2 className="text-2xl font-semibold mb-4">React Integration</h2>
           <CodeBlock code={withReactCode} language="typescript" filename="UserProfile.tsx" />
 
-          <h2 className="text-2xl font-semibold mb-4">TypeScript</h2>
+          <h2 className="text-2xl font-semibold mb-4">Related Functions</h2>
           <p className="text-muted-foreground mb-4">
-            Infer types from slices for full type safety:
+            Simplified signatures of the other slice helpers:
           </p>
-          <CodeBlock code={typesCode} language="typescript" filename="types.ts" />
+          <CodeBlock code={typesCode} language="typescript" filename="slices.d.ts" />
 
           <h2 className="text-2xl font-semibold mb-4">Returns</h2>
           <p className="text-muted-foreground mb-4">
-            Returns an object with a single key (the slice name) containing
-            the initial state and actions. Spread this into <code>createStore</code>.
+            Returns a <code>SliceDefinition</code> (<code>{'{ name, creator }'}</code>). Pass it to{' '}
+            <code>combineSlices</code> or <code>extendStore</code>. Slice actions are methods of the
+            store (<code>store.login()</code>); they are not part of <code>getState()</code>.
           </p>
         </div>
 

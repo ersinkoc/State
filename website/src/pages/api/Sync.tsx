@@ -1,149 +1,41 @@
 import { CodeBlock } from '@/components/code/CodeBlock';
-import { Radio, Wifi, TabletSmartphone } from 'lucide-react';
+import { Radio, TabletSmartphone } from 'lucide-react';
 
-const basicUsageCode = `import { createStore } from '@oxog/state';
-import { sync } from '@oxog/state';
+const basicUsageCode = `import { createStore, sync } from '@oxog/state';
 
 const store = createStore({
-  user: null,
+  user: null as string | null,
   theme: 'light',
-  notifications: [],
-})
-.use(sync({
-  channel: 'app-state',
-}));
+}).use(sync({ channel: 'app-state' }));
 
-// Changes in one tab are automatically synced to all other tabs
-// Open the same page in multiple tabs to see it in action`;
+// Every change is sent to the other tabs that use the same channel
+store.setState({ theme: 'dark' });`;
 
 const optionsCode = `interface SyncOptions {
-  // Unique channel name for this store
-  channel: string;
-
-  // Sync specific paths only (default: all)
-  paths?: string[];
-
-  // Debounce sync broadcasts (ms)
-  debounce?: number;
-
-  // Handle incoming state (for conflict resolution)
-  merge?: (local: State, remote: State) => State;
-
-  // Enable/disable sync (default: true)
-  enabled?: boolean;
+  // BroadcastChannel name (default: 'oxog-state')
+  channel?: string;
 }`;
 
-const partialSyncCode = `const store = createStore({
-  user: { name: 'John', sessionId: 'abc123' },
-  preferences: { theme: 'dark', language: 'en' },
-  localState: { sidebarOpen: true },
-})
-.use(sync({
-  channel: 'app-sync',
-  // Only sync preferences across tabs
-  paths: ['preferences'],
-}));
+const triggerSyncCode = `import { createStore, sync, triggerSync } from '@oxog/state';
 
-// Synced across tabs:
-store.setState({ preferences: { theme: 'light', language: 'fr' } });
+const store = createStore({ count: 0 }).use(sync({ channel: 'my-app' }));
 
-// NOT synced (tab-local):
-store.setState({ localState: { sidebarOpen: false } });`;
+// Send the current state to the other tabs right now
+triggerSync(store, 'my-app');`;
 
-const conflictResolutionCode = `const store = createStore({
-  count: 0,
-  lastUpdated: Date.now(),
-})
-.use(sync({
-  channel: 'counter-sync',
-  merge: (local, remote) => {
-    // Last-write-wins strategy
-    if (remote.lastUpdated > local.lastUpdated) {
-      return remote;
-    }
-    return local;
-  },
-}));
+const reactExampleCode = `import { createStore, sync, useStore } from '@oxog/state';
 
-// Or merge specific fields
-.use(sync({
-  channel: 'app-sync',
-  merge: (local, remote) => ({
-    // Take remote user
-    user: remote.user,
-    // Keep local notifications
-    notifications: local.notifications,
-    // Merge items arrays
-    items: [...new Set([...local.items, ...remote.items])],
-  }),
-}));`;
+const store = createStore({ theme: 'light' }).use(sync({ channel: 'theme' }));
 
-const debouncedSyncCode = `const store = createStore({
-  searchQuery: '',
-  filters: {},
-})
-.use(sync({
-  channel: 'search-sync',
-  debounce: 300, // Wait 300ms between syncs
-}));
-
-// Rapid typing only syncs after user stops
-store.setState({ searchQuery: 'h' });
-store.setState({ searchQuery: 'he' });
-store.setState({ searchQuery: 'hel' });
-store.setState({ searchQuery: 'hell' });
-store.setState({ searchQuery: 'hello' });
-// Only "hello" is synced to other tabs`;
-
-const leaderElectionCode = `const store = createStore({
-  isLeader: false,
-  leaderId: null as string | null,
-})
-.use(sync({
-  channel: 'leader-election',
-}));
-
-// Simple leader election
-const tabId = crypto.randomUUID();
-
-// Claim leadership on startup
-if (!store.getState().leaderId) {
-  store.setState({ leaderId: tabId, isLeader: true });
-}
-
-// Listen for leadership changes
-store.subscribe((state) => {
-  const isLeader = state.leaderId === tabId;
-  if (isLeader !== state.isLeader) {
-    store.setState({ isLeader });
-  }
-});
-
-// Release leadership on tab close
-window.addEventListener('beforeunload', () => {
-  if (store.getState().leaderId === tabId) {
-    store.setState({ leaderId: null, isLeader: false });
-  }
-});`;
-
-const reactExampleCode = `function SyncStatus() {
+function ThemeSwitcher() {
   const theme = useStore(store, (s) => s.theme);
 
   return (
-    <div className="p-4 border rounded">
-      <h3>Current Theme: {theme}</h3>
-      <p className="text-sm text-gray-500">
-        Open this page in another tab and change the theme -
-        it will sync automatically!
-      </p>
-      <div className="flex gap-2 mt-4">
-        <button onClick={() => store.setState({ theme: 'light' })}>
-          Light
-        </button>
-        <button onClick={() => store.setState({ theme: 'dark' })}>
-          Dark
-        </button>
-      </div>
+    <div>
+      <h3>Current theme: {theme}</h3>
+      <p>Open this page in another tab and change the theme there.</p>
+      <button onClick={() => store.setState({ theme: 'light' })}>Light</button>
+      <button onClick={() => store.setState({ theme: 'dark' })}>Dark</button>
     </div>
   );
 }`;
@@ -161,9 +53,9 @@ export function Sync() {
           <div className="flex items-center gap-3 p-4 mb-8 bg-muted rounded-lg">
             <Radio className="w-8 h-8 text-primary" />
             <div>
-              <h3 className="font-semibold mb-1">Real-time Tab Synchronization</h3>
+              <h3 className="font-semibold mb-1">Tab Synchronization</h3>
               <p className="text-sm text-muted-foreground">
-                Changes in one tab are instantly reflected in all other tabs of the same origin.
+                Every local change is broadcast to the other tabs of the same origin that use the same channel.
               </p>
             </div>
           </div>
@@ -176,39 +68,24 @@ export function Sync() {
 
           <h2 className="text-2xl font-semibold mb-4 mt-8 flex items-center gap-2">
             <TabletSmartphone className="w-6 h-6 text-primary" />
-            Partial Sync
+            How It Works
           </h2>
-          <p className="text-muted-foreground mb-4">
-            Sync only specific parts of state:
-          </p>
-          <CodeBlock code={partialSyncCode} language="typescript" />
+          <ul className="list-disc list-inside text-muted-foreground space-y-2 mb-4">
+            <li>After every local change the whole state is posted to the channel. Action functions are left out of the message.</li>
+            <li>A tab that receives a message applies it with <code>setState</code> (a shallow merge) and does not broadcast it back.</li>
+            <li>When the plugin is installed, the store broadcasts its current state once. A newly opened tab therefore overwrites the other tabs with its initial state; combine with <code>persist</code> if tabs should start from the saved state.</li>
+            <li>There is no partial sync, debouncing or conflict resolution: the last message a tab receives wins.</li>
+            <li><code>destroy()</code> closes the channel.</li>
+          </ul>
 
-          <h2 className="text-2xl font-semibold mb-4 mt-8">Conflict Resolution</h2>
+          <h2 className="text-2xl font-semibold mb-4 mt-8">triggerSync</h2>
           <p className="text-muted-foreground mb-4">
-            Handle conflicts when tabs have different state:
+            Broadcast the current state manually:
           </p>
-          <CodeBlock code={conflictResolutionCode} language="typescript" />
-
-          <h2 className="text-2xl font-semibold mb-4 mt-8 flex items-center gap-2">
-            <Wifi className="w-6 h-6 text-primary" />
-            Debounced Sync
-          </h2>
-          <p className="text-muted-foreground mb-4">
-            Reduce sync frequency for rapidly changing state:
-          </p>
-          <CodeBlock code={debouncedSyncCode} language="typescript" />
-
-          <h2 className="text-2xl font-semibold mb-4 mt-8">Leader Election</h2>
-          <p className="text-muted-foreground mb-4">
-            Implement leader election pattern across tabs:
-          </p>
-          <CodeBlock code={leaderElectionCode} language="typescript" />
+          <CodeBlock code={triggerSyncCode} language="typescript" />
 
           <h2 className="text-2xl font-semibold mb-4 mt-8">React Example</h2>
-          <p className="text-muted-foreground mb-4">
-            Demo component showing cross-tab sync:
-          </p>
-          <CodeBlock code={reactExampleCode} language="typescript" filename="SyncStatus.tsx" />
+          <CodeBlock code={reactExampleCode} language="typescript" filename="ThemeSwitcher.tsx" />
 
           <div className="mt-8 p-4 bg-muted rounded-lg">
             <h4 className="font-semibold mb-2">Browser Support</h4>
@@ -222,7 +99,7 @@ export function Sync() {
               >
                 BroadcastChannel API
               </a>
-              , supported in all modern browsers. Falls back gracefully in unsupported environments.
+              . Where it is not available the plugin logs a warning and does nothing.
             </p>
           </div>
         </div>

@@ -1,122 +1,153 @@
 import { CodeBlock } from '@/components/code/CodeBlock';
 import { Database, HardDrive, Zap } from 'lucide-react';
 
-const basicUsageCode = `import { createStore } from '@oxog/state';
-import { persist } from '@oxog/state';
+const basicUsageCode = `import { createStore, persist } from '@oxog/state';
 
 const store = createStore({
-  user: null,
+  user: null as string | null,
   theme: 'light',
-  preferences: {},
-})
-.use(persist({
-  key: 'app-state',
-}));
+}).use(persist({ key: 'app-state' }));
 
-// State is automatically saved to localStorage
-// and restored on page reload`;
+// Saved state is merged into the store when the plugin is installed;
+// every change is written to localStorage as { state, version }
+store.setState({ theme: 'dark' });`;
 
-const optionsCode = `interface PersistOptions {
-  // Required: Storage key
+const optionsCode = `interface PersistOptions<TState> {
+  // Required: storage key
   key: string;
 
-  // Storage backend (default: localStorage)
-  storage?: Storage;
+  // Storage backend with getItem/setItem/removeItem (default: localStorage;
+  // without \`window\` the default storage does nothing)
+  storage?: StorageLike;
 
-  // Partial state selection
-  paths?: string[];
+  // Choose what to save (partialize wins over whitelist, whitelist over blacklist)
+  partialize?: (state: TState) => Partial<TState>;
+  whitelist?: Array<keyof TState>;
+  blacklist?: Array<keyof TState>;
 
-  // Version for migrations
-  version?: number;
+  // Combine saved and current state (default: deep merge)
+  merge?: (persistedState: Partial<TState>, currentState: TState) => TState;
 
-  // Migration function
-  migrate?: (persisted: unknown, version: number) => State;
+  // Versioning: migrate runs when the saved version is lower than \`version\`
+  version?: number; // default 0
+  migrate?: (persistedState: unknown, version: number) => TState;
 
-  // Serialize/deserialize functions
-  serialize?: (state: State) => string;
-  deserialize?: (str: string) => State;
+  // Custom (de)serialization and encryption
+  serialize?: (state: Partial<TState>) => string;
+  deserialize?: (str: string) => Partial<TState>;
+  encrypt?: (data: string) => string;
+  decrypt?: (data: string) => string;
 
-  // Debounce writes (ms)
-  debounce?: number;
+  // Wait this many ms after the last change before writing
+  writeDebounce?: number;
+
+  // Callbacks
+  onRehydrateStorage?: (state: TState | undefined) => void; // saved state, before migration
+  onHydrationComplete?: (state: TState) => void;
+  onPersistError?: (error: Error) => void; // read/write errors (default: console.error)
 }`;
 
-const storageOptionsCode = `// localStorage (default)
-store.use(persist({ key: 'app' }));
+const storageOptionsCode = `import { createStore, persist, sessionStorage, type StorageLike } from '@oxog/state';
 
-// sessionStorage (cleared when tab closes)
-store.use(persist({
-  key: 'app',
-  storage: sessionStorage,
-}));
+// localStorage (default)
+const a = createStore({ count: 0 }).use(persist({ key: 'app' }));
 
-// Custom storage (e.g., IndexedDB adapter)
-const customStorage: Storage = {
-  getItem: (key) => myDB.get(key),
-  setItem: (key, value) => myDB.set(key, value),
-  removeItem: (key) => myDB.delete(key),
+// sessionStorage (cleared when the tab closes) - exported by the package, SSR-safe
+const b = createStore({ count: 0 }).use(persist({ key: 'app', storage: sessionStorage }));
+
+// Custom synchronous storage
+const memory = new Map<string, string>();
+const memoryStorage: StorageLike = {
+  getItem: (key) => memory.get(key) ?? null,
+  setItem: (key, value) => void memory.set(key, value),
+  removeItem: (key) => void memory.delete(key),
 };
 
-store.use(persist({
-  key: 'app',
-  storage: customStorage,
-}));`;
+const c = createStore({ count: 0 }).use(persist({ key: 'app', storage: memoryStorage }));`;
 
-const partialPersistCode = `const store = createStore({
+const partialPersistCode = `import { createStore, persist } from '@oxog/state';
+
+const initialState = {
   user: { name: 'John', token: 'secret' },
   ui: { theme: 'dark', sidebarOpen: true },
-  cache: { /* large cached data */ },
-});
+  cache: {} as Record<string, unknown>,
+};
 
-// Only persist specific paths
-store.use(persist({
-  key: 'app',
-  paths: ['user.name', 'ui.theme'],
-  // token and cache are NOT persisted
-}));`;
+// Save only some top-level keys
+const a = createStore(initialState).use(persist({ key: 'app', whitelist: ['ui'] }));
 
-const migrationCode = `const store = createStore({
+// ...or compute exactly what is saved
+const b = createStore(initialState).use(
+  persist({
+    key: 'app-user',
+    partialize: (state) => ({ user: { name: state.user.name, token: '' } }),
+  })
+);
+
+// Note: a plugin name can be registered only once per store,
+// so a store can have one persist plugin.`;
+
+const migrationCode = `import { createStore, persist } from '@oxog/state';
+
+interface StateV2 {
+  count: number;
+  items: string[];
+}
+
+const store = createStore<StateV2>({
   count: 0,
   items: [],
-})
-.use(persist({
-  key: 'app',
-  version: 2,
-  migrate: (persisted, version) => {
-    if (version === 1) {
-      // Migrate from v1 to v2
-      return {
-        ...persisted,
-        items: persisted.todos || [], // renamed field
-      };
-    }
-    return persisted;
-  },
-}));`;
+}).use(
+  persist({
+    key: 'app',
+    version: 2,
+    // Called with the saved state and its version when that version is lower than 2
+    migrate: (persisted, version) => {
+      const old = persisted as Partial<StateV2> & { todos?: string[] };
+      if (version < 2) {
+        return { count: old.count ?? 0, items: old.todos ?? [] }; // renamed field
+      }
+      return old as StateV2;
+    },
+  })
+);`;
 
-const serializationCode = `import superjson from 'superjson';
+const serializationCode = `import { createStore, persist } from '@oxog/state';
 
 const store = createStore({
-  createdAt: new Date(),
-  data: new Map([['key', 'value']]),
-})
-.use(persist({
-  key: 'app',
-  // Handle Date, Map, Set, etc.
-  serialize: (state) => superjson.stringify(state),
-  deserialize: (str) => superjson.parse(str),
-}));`;
+  createdAt: new Date(0),
+}).use(
+  persist({
+    key: 'app',
+    // serialize receives the stored envelope ({ state, version })
+    serialize: (data) => JSON.stringify(data),
+    // Revive ISO date strings into Date objects
+    deserialize: (str) =>
+      JSON.parse(str, (_key, value) =>
+        typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}T/.test(value) ? new Date(value) : value
+      ),
+  })
+);`;
 
-const debounceCode = `const store = createStore({ count: 0 })
-.use(persist({
-  key: 'app',
-  debounce: 300, // Wait 300ms after last change before saving
-}));
+const debounceCode = `import { createStore, persist, createMockStorage } from '@oxog/state';
 
-// Rapid updates only write once after settling
+const storage = createMockStorage();
+const store = createStore({ count: 0 }).use(
+  persist({
+    key: 'app',
+    storage,
+    writeDebounce: 300, // wait 300ms after the last change before saving
+  })
+);
+
 store.setState({ count: 1 });
 store.setState({ count: 2 });
 store.setState({ count: 3 });
-// Only one write to storage after 300ms`;
+console.log(storage.getItem('app')); // null - nothing written yet
+
+setTimeout(() => {
+  console.log(storage.getItem('app')); // '{"state":{"count":3},"version":0}' - one write
+}, 400);`;
 
 export function Persist() {
   return (
@@ -133,7 +164,7 @@ export function Persist() {
             <div>
               <h3 className="font-semibold mb-1">Automatic Persistence</h3>
               <p className="text-sm text-muted-foreground">
-                State is automatically saved and restored across page reloads.
+                Saved state is merged into the store when the plugin is installed, and every change is written back.
               </p>
             </div>
           </div>
@@ -152,7 +183,7 @@ export function Persist() {
 
           <h2 className="text-2xl font-semibold mb-4 mt-8">Partial Persistence</h2>
           <p className="text-muted-foreground mb-4">
-            Only persist specific parts of your state:
+            Only persist specific parts of your state (top-level keys with <code>whitelist</code>/<code>blacklist</code>, anything with <code>partialize</code>):
           </p>
           <CodeBlock code={partialPersistCode} language="typescript" />
 
@@ -164,7 +195,7 @@ export function Persist() {
 
           <h2 className="text-2xl font-semibold mb-4 mt-8">Custom Serialization</h2>
           <p className="text-muted-foreground mb-4">
-            Handle non-JSON types like Date, Map, Set:
+            Provide <code>serialize</code>/<code>deserialize</code> for values JSON cannot represent:
           </p>
           <CodeBlock code={serializationCode} language="typescript" />
 
@@ -173,15 +204,18 @@ export function Persist() {
             Debounced Writes
           </h2>
           <p className="text-muted-foreground mb-4">
-            Avoid excessive writes during rapid updates:
+            Avoid excessive writes during rapid updates. A write that is still pending when the
+            store is destroyed is dropped:
           </p>
           <CodeBlock code={debounceCode} language="typescript" />
 
           <div className="mt-8 p-4 bg-muted rounded-lg">
-            <h4 className="font-semibold mb-2">Methods Added to Store</h4>
+            <h4 className="font-semibold mb-2">Good to Know</h4>
             <ul className="space-y-2 text-muted-foreground">
-              <li><code>store.clearPersisted()</code> - Clear persisted state from storage</li>
-              <li><code>store.hydrate()</code> - Manually trigger hydration</li>
+              <li>The plugin adds no methods to the store. To clear saved data, call <code>storage.removeItem(key)</code>.</li>
+              <li>Hydration ignores <code>__proto__</code> keys; corrupt saved data is reported through <code>onPersistError</code> (or <code>console.error</code>) instead of throwing.</li>
+              <li>Write errors, such as a full storage quota, are reported the same way.</li>
+              <li>Nothing is written until the state changes for the first time.</li>
             </ul>
           </div>
         </div>

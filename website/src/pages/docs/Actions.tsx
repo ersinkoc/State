@@ -4,82 +4,105 @@ import { ArrowRight, ArrowLeft } from 'lucide-react';
 
 const basicActionCode = `import { createStore } from '@oxog/state';
 
-const store = createStore({
-  count: 0,
-  increment: (state) => ({ count: state.count + 1 }),
-});
+const store = createStore(
+  { count: 0 },
+  {
+    increment: (state) => ({ count: state.count + 1 }),
+  }
+);
 
 store.increment();
-console.log(store.count); // 1`;
+console.log(store.getState().count); // 1
+
+// Actions are also available on the state
+store.getState().increment();
+console.log(store.getState().count); // 2`;
 
 const actionWithArgsCode = `import { createStore } from '@oxog/state';
 
-const store = createStore({
-  items: [] as string[],
-  addItem: (state, item: string) => ({
-    items: [...state.items, item]
-  }),
-  removeItem: (state, index: number) => ({
-    items: state.items.filter((_, i) => i !== index)
-  }),
-});
+const store = createStore(
+  { items: [] as string[] },
+  {
+    addItem: (state, item: string) => ({
+      items: [...state.items, item],
+    }),
+    removeItem: (state, index: number) => ({
+      items: state.items.filter((_, i) => i !== index),
+    }),
+  }
+);
 
 store.addItem('Apple');
 store.addItem('Banana');
-store.removeItem(0);`;
+store.removeItem(0);
+console.log(store.getState().items); // ['Banana']`;
 
 const asyncActionCode = `import { createStore } from '@oxog/state';
 
+interface User {
+  id: string;
+  name: string;
+}
+
 const store = createStore({
-  user: null,
+  user: null as User | null,
   loading: false,
-  error: null,
-  fetchUser: async (state, id: string) => {
-    store.setState({ loading: true, error: null });
-    try {
-      const res = await fetch(\`/api/users/\${id}\`);
-      const user = await res.json();
-      return { user, loading: false };
-    } catch (error) {
-      return { error, loading: false };
-    }
-  },
+  error: null as unknown,
 });
 
-await store.fetchUser(123);`;
-
-const actionBestPracticesCode = `// ✅ Good: Actions return partial state
-const store = createStore({
-  count: 0,
-  increment: (state) => ({ count: state.count + 1 }),
+// An async action returns a promise; the partial state it resolves to is applied
+const api = store.action('fetchUser', async (_state, id: string) => {
+  store.setState({ loading: true, error: null });
+  try {
+    const res = await fetch(\`/api/users/\${id}\`);
+    const user: User = await res.json();
+    return { user, loading: false };
+  } catch (error) {
+    return { error, loading: false };
+  }
 });
 
-// ❌ Bad: Actions modify state directly
-const store = createStore({
-  count: 0,
-  increment: (state) => {
-    state.count++; // Don't do this!
-    return state;
-  },
-});
+await api.fetchUser('123'); // also available as store.getState().fetchUser('123')`;
 
-// ✅ Good: Actions are pure
-const store = createStore({
-  todos: [],
-  addTodo: (state, text: string) => ({
-    todos: [...state.todos, { id: Date.now(), text, done: false }]
-  }),
-});
+const actionBestPracticesCode = `// ✅ Good: actions return a partial state
+const counter = createStore(
+  { count: 0 },
+  { increment: (state) => ({ count: state.count + 1 }) }
+);
 
-// ❌ Bad: Actions have side effects
-const store = createStore({
-  todos: [],
-  addTodo: (state, text: string) => {
-    console.log('Adding todo'); // Side effect
-    fetch('/api/todos'); // Side effect
-    return { todos: [...state.todos, { text }] };
-  },
-});`;
+// ❌ Bad: mutating the state object bypasses subscribers' prevState
+const badCounter = createStore(
+  { count: 0 },
+  {
+    increment: (state) => {
+      state.count++; // Don't do this!
+      return state;
+    },
+  }
+);
+
+// ✅ Good: actions compute the next state from their arguments
+interface Todo { id: number; text: string; done: boolean }
+
+const todos = createStore(
+  { todos: [] as Todo[] },
+  {
+    addTodo: (state, text: string) => ({
+      todos: [...state.todos, { id: Date.now(), text, done: false }],
+    }),
+  }
+);
+
+// ❌ Bad: fire-and-forget side effects hidden inside an action
+const badTodos = createStore(
+  { todos: [] as Todo[] },
+  {
+    addTodo: (state, text: string) => {
+      fetch('/api/todos', { method: 'POST' }); // Side effect, not awaited
+      return { todos: [...state.todos, { id: Date.now(), text, done: false }] };
+    },
+  }
+);`;
 
 export function Actions() {
   return (
@@ -93,7 +116,10 @@ export function Actions() {
         <div className="prose prose-slate dark:prose-invert max-w-none">
           <h2 className="text-2xl font-semibold mb-4">Basic Actions</h2>
           <p className="text-muted-foreground mb-4">
-            Actions are functions that receive the current state and return a partial state update:
+            Actions are functions that receive the current state (plus any arguments) and
+            return a partial state update. Each action is bound to the store and can be called
+            as <code>store.name(...)</code> or <code>store.getState().name(...)</code>. An action
+            that returns nothing does not update the state:
           </p>
           <CodeBlock code={basicActionCode} language="typescript" filename="action.ts" />
 
@@ -115,8 +141,8 @@ export function Actions() {
           <h2 className="text-2xl font-semibold mb-4">Action Guidelines</h2>
           <ul className="list-disc list-inside text-muted-foreground space-y-2">
             <li><strong>Return partial state</strong>: Only return the properties that changed</li>
-            <li><strong>Keep actions pure</strong>: No side effects in actions</li>
-            <li><strong>Use async for API calls</strong>: Return promises for async operations</li>
+            <li><strong>Keep actions pure</strong>: Compute the next state; put side effects in async actions or the effects plugin</li>
+            <li><strong>Use async for API calls</strong>: The partial state a promise resolves to is applied</li>
             <li><strong>Name actions clearly</strong>: Use verbs like increment, add, remove, set</li>
           </ul>
         </div>

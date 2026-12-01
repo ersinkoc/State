@@ -2,121 +2,115 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 
-const signatureCode = `function validate(options: ValidateOptions): Plugin
+const signatureCode = `function validate<TState>(options: ValidateOptions<TState>): Plugin<TState>
 
-interface ValidateOptions {
-  validator?: (state: S) => ValidationResult;
-  schema?: ZodSchema | YupSchema;
-  timing?: 'before' | 'after' | 'both';
-  onError?: (errors: ValidationError[], state: S) => void;
-  rejectInvalid?: boolean;
+interface ValidateOptions<T> {
+  schema: ZodLikeSchema | YupLikeSchema | ((state: T) => boolean | ValidationResult | ValidationError[]);
+  on?: 'change' | 'commit' | 'manual'; // default 'change'; 'commit' behaves like 'manual'
+  onError?: (errors: ValidationError[]) => void;
+  throwOnError?: boolean;               // validate() throws on failure
+  paths?: Array<keyof T>;               // only validate these keys
+  name?: string;                        // plugin name (default 'validate')
 }
 
-interface ValidationResult {
-  valid: boolean;
-  errors: ValidationError[];
-}
+interface ValidationError { path: string[]; message: string; rule?: string; value?: unknown }
+interface ValidationResult { valid: boolean; errors: ValidationError[] }
 
-interface ValidationError {
-  field: string;
-  message: string;
+// Methods added to the store
+interface ValidationAPI {
+  validate(): ValidationResult;
+  isValid(): boolean;          // true while there are no recorded errors
+  getErrors(): ValidationError[];
+  clearErrors(): void;
 }`;
 
-const basicUsageCode = `import { createStore, validate } from '@oxog/state';
+const basicUsageCode = `import { createStore, validate, type ValidationAPI } from '@oxog/state';
 
 const store = createStore({
   email: '',
   password: '',
-})
-.use(validate({
-  validator: (state) => {
-    const errors: ValidationError[] = [];
+}).use(
+  validate({
+    schema: (state) => {
+      const errors = [];
+      if (!state.email.includes('@')) {
+        errors.push({ path: ['email'], message: 'Invalid email' });
+      }
+      if (state.password.length < 8) {
+        errors.push({ path: ['password'], message: 'Too short' });
+      }
+      return errors;
+    },
+  })
+);
 
-    if (!state.email.includes('@')) {
-      errors.push({ field: 'email', message: 'Invalid email' });
-    }
+const form = store as typeof store & ValidationAPI;
 
-    if (state.password.length < 8) {
-      errors.push({ field: 'password', message: 'Min 8 characters' });
-    }
+store.setState({ email: 'ada@example.com' }); // validated after the change
+console.log(form.isValid());                    // false
+console.log(form.getErrors()[0]?.message);      // 'Too short'`;
 
-    return { valid: errors.length === 0, errors };
-  },
-  onError: (errors) => console.error('Validation failed:', errors),
-}));`;
-
-const zodUsageCode = `import { createStore, validate } from '@oxog/state';
+const zodUsageCode = `import { createStore, validate, type ValidationAPI } from '@oxog/state';
 import { z } from 'zod';
 
-const userSchema = z.object({
-  email: z.string().email('Invalid email'),
-  password: z.string().min(8, 'Password too short'),
-  age: z.number().min(0, 'Age must be positive').max(150),
+const schema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  age: z.number().min(18, 'Must be 18 or older'),
 });
 
 const store = createStore({
-  email: '',
-  password: '',
+  email: 'ada@example.com',
+  password: 'correct horse',
   age: 0,
-})
-.use(validate({
-  schema: userSchema,
-  timing: 'before',
-  rejectInvalid: true,
-}));`;
+}).use(
+  validate({
+    schema,
+    on: 'manual', // only validate when validate() is called
+  })
+);
 
-const timingCode = `import { validate } from '@oxog/state';
+const form = store as typeof store & ValidationAPI;
+console.log(form.validate().errors[0]?.message); // 'Must be 18 or older'`;
 
-// Validate before state change (can reject)
-store.use(validate({
-  validator: (state) => ({ valid: state.count >= 0, errors: [] }),
-  timing: 'before',
-  rejectInvalid: true, // Prevents invalid state
-}));
+const helpersCode = `import {
+  createStore,
+  validate,
+  createValidator,
+  createFieldValidator,
+  combineValidators,
+} from '@oxog/state';
 
-// Validate after state change (for logging/warnings)
-store.use(validate({
-  validator: (state) => ({ valid: state.count >= 0, errors: [] }),
-  timing: 'after',
-  onError: (errors) => console.warn('Invalid state:', errors),
-}));
+interface Account {
+  name: string;
+  age: number;
+}
 
-// Validate both before and after
-store.use(validate({
-  validator: (state) => ({ valid: true, errors: [] }),
-  timing: 'both',
-}));`;
+const rules = combineValidators<Account>(
+  createValidator((s) => s.name.length > 0, 'Name required'),
+  createFieldValidator('age', (age: number) => age >= 18, 'Must be 18+')
+);
 
-const reactUsageCode = `import { useStore, useValidation } from '@oxog/state';
+console.log(rules({ name: '', age: 20 }).errors);
+// [{ path: [], message: 'Name required' }]
+
+const store = createStore<Account>({ name: '', age: 0 }).use(validate({ schema: rules }));`;
+
+const reactUsageCode = `import { useStore } from '@oxog/state';
+import { form } from './form';
 
 function Form() {
-  const { email, password } = useStore(store);
-  const setState = useSetState(store);
-
-  // Access validation state
-  const { isValid, errors, getFieldError } = useValidation(store);
+  // Re-render on every change; validation (on: 'change') has run before the render
+  const email = useStore(form, (s) => s.email);
+  const errors = form.getErrors();
 
   return (
-    <form>
-      <input
-        value={email}
-        onChange={(e) => setState({ email: e.target.value })}
-      />
-      {getFieldError('email') && (
-        <span className="error">{getFieldError('email')}</span>
-      )}
-
-      <input
-        type="password"
-        value={password}
-        onChange={(e) => setState({ password: e.target.value })}
-      />
-      {getFieldError('password') && (
-        <span className="error">{getFieldError('password')}</span>
-      )}
-
-      <button disabled={!isValid}>Submit</button>
-    </form>
+    <div>
+      <input value={email} onChange={(e) => form.setState({ email: e.target.value })} />
+      {errors.map((error) => (
+        <p key={error.path.join('.')}>{error.message}</p>
+      ))}
+    </div>
   );
 }`;
 
@@ -140,9 +134,10 @@ export function ValidateApi() {
 
           <h2 className="text-2xl font-semibold mb-4">Description</h2>
           <p className="text-muted-foreground mb-4">
-            The <code>validate</code> plugin validates state changes against custom
-            validators or schema libraries like Zod and Yup. It can prevent invalid
-            state changes or simply report errors.
+            The <code>validate</code> plugin checks the state against a Zod-like schema, a Yup-like
+            schema or a validator function, records the errors and adds <code>validate</code>,{' '}
+            <code>isValid</code>, <code>getErrors</code> and <code>clearErrors</code> to the store.
+            Validation runs after the state has changed: it reports errors but never rejects an update.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Options</h2>
@@ -156,19 +151,14 @@ export function ValidateApi() {
             </thead>
             <tbody>
               <tr className="border-b border-border">
-                <td className="py-2 pr-4"><code>validator</code></td>
-                <td className="py-2 pr-4"><code>function</code></td>
-                <td className="py-2">Custom validation function</td>
-              </tr>
-              <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>schema</code></td>
-                <td className="py-2 pr-4"><code>Schema</code></td>
-                <td className="py-2">Zod or Yup schema</td>
+                <td className="py-2 pr-4"><code>Schema | function</code></td>
+                <td className="py-2">Zod/Yup schema or validator function (required)</td>
               </tr>
               <tr className="border-b border-border">
-                <td className="py-2 pr-4"><code>timing</code></td>
+                <td className="py-2 pr-4"><code>on</code></td>
                 <td className="py-2 pr-4"><code>string</code></td>
-                <td className="py-2">When to validate: 'before' | 'after' | 'both'</td>
+                <td className="py-2">'change' (default) | 'manual' | 'commit' (same as 'manual')</td>
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>onError</code></td>
@@ -176,9 +166,14 @@ export function ValidateApi() {
                 <td className="py-2">Callback when validation fails</td>
               </tr>
               <tr className="border-b border-border">
-                <td className="py-2 pr-4"><code>rejectInvalid</code></td>
+                <td className="py-2 pr-4"><code>throwOnError</code></td>
                 <td className="py-2 pr-4"><code>boolean</code></td>
-                <td className="py-2">Prevent invalid state changes</td>
+                <td className="py-2">Make <code>validate()</code> throw on failure</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>paths</code></td>
+                <td className="py-2 pr-4"><code>Array&lt;keyof State&gt;</code></td>
+                <td className="py-2">Validate only these keys</td>
               </tr>
             </tbody>
           </table>
@@ -188,28 +183,29 @@ export function ValidateApi() {
 
           <h2 className="text-2xl font-semibold mb-4">Zod Schema</h2>
           <p className="text-muted-foreground mb-4">
-            Use Zod schemas directly for type-safe validation:
+            Pass a Zod schema directly. Its issues become <code>{'{ path, message, rule }'}</code> errors:
           </p>
           <CodeBlock code={zodUsageCode} language="typescript" filename="zod.ts" />
 
-          <h2 className="text-2xl font-semibold mb-4">Validation Timing</h2>
+          <h2 className="text-2xl font-semibold mb-4">Validator Helpers</h2>
           <p className="text-muted-foreground mb-4">
-            Control when validation runs:
+            <code>createValidator</code>, <code>createFieldValidator</code>,{' '}
+            <code>combineValidators</code> and <code>createAsyncValidator</code> build validator functions:
           </p>
-          <CodeBlock code={timingCode} language="typescript" filename="timing.ts" />
+          <CodeBlock code={helpersCode} language="typescript" filename="helpers.ts" />
 
           <h2 className="text-2xl font-semibold mb-4">React Integration</h2>
           <p className="text-muted-foreground mb-4">
-            Use <code>useValidation</code> hook to access validation state:
+            There is no validation hook. Read the errors while rendering with <code>useStore</code>:
           </p>
           <CodeBlock code={reactUsageCode} language="typescript" filename="Form.tsx" />
 
           <div className="mt-8 p-4 bg-muted rounded-lg">
             <h4 className="font-semibold mb-2">Supported Schema Libraries</h4>
             <ul className="list-disc list-inside text-muted-foreground">
-              <li><strong>Zod</strong> - Full support with automatic error extraction</li>
-              <li><strong>Yup</strong> - Pass schema directly like Zod</li>
-              <li><strong>Custom</strong> - Any function returning {'{valid, errors}'}</li>
+              <li><strong>Zod</strong> - any object with <code>safeParse</code>; issues become errors</li>
+              <li><strong>Yup</strong> - any object with <code>validateSync</code></li>
+              <li><strong>Custom</strong> - a function returning a boolean, an array of errors or {'{ valid, errors }'}</li>
             </ul>
           </div>
         </div>

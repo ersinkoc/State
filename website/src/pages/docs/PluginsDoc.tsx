@@ -1,30 +1,34 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowLeft, Puzzle, Zap, RefreshCw, Database, Radio, Bug } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Puzzle, Zap, RefreshCw, Database, Radio, Bug, ScrollText, Sparkles, ShieldCheck } from 'lucide-react';
 import { CodeBlock } from '@/components/code/CodeBlock';
 
-const pluginUsageCode = `import { createStore } from '@oxog/state';
-import { persist, history, sync, devtools } from '@oxog/state';
+const pluginUsageCode = `import { createStore, persist, history, sync, devtools } from '@oxog/state';
 
-// Use plugins with fluent API
+// use() returns the store, so plugins can be chained
 const store = createStore({
   count: 0,
-  user: null,
+  user: null as string | null,
 })
   .use(persist({ key: 'app-state' }))
   .use(history({ limit: 100 }))
   .use(sync({ channel: 'app-sync' }))
   .use(devtools({ name: 'My Store' }));`;
 
-const pluginOrderCode = `// Plugin execution order matters!
-// Plugins are called in the order they are added
+const pluginOrderCode = `import { createStore, persist, history, devtools } from '@oxog/state';
 
+// Plugins are installed in the order they are added
 const store = createStore({ count: 0 })
-  .use(persist({ key: 'app' }))   // 1st: Restores state from storage
-  .use(history({ limit: 50 }))    // 2nd: Tracks state history
-  .use(devtools({ name: 'App' })) // 3rd: DevTools integration`;
+  .use(persist({ key: 'app' }))   // 1st: restores saved state while installing
+  .use(history({ limit: 50 }))    // 2nd: starts tracking from the restored state
+  .use(devtools({ name: 'App' })); // 3rd: DevTools integration
 
-const multipleStoresCode = `// Each store can have its own plugins
-const userStore = createStore({ user: null })
+// Each plugin name can be registered once per store;
+// adding a second persist() to the same store throws.`;
+
+const multipleStoresCode = `import { createStore, persist, sync, history } from '@oxog/state';
+
+// Each store can have its own plugins
+const userStore = createStore({ user: null as string | null })
   .use(persist({ key: 'user' }));
 
 const settingsStore = createStore({ theme: 'dark' })
@@ -59,6 +63,24 @@ const plugins = [
     description: 'Integration with browser Redux DevTools for debugging.',
     link: '/api/devtools',
   },
+  {
+    name: 'logger',
+    icon: ScrollText,
+    description: 'Log state changes to the console with diffs and timestamps.',
+    link: '/api/logger',
+  },
+  {
+    name: 'effects',
+    icon: Sparkles,
+    description: 'Run side effects when selected state changes, with debounce and cancellation.',
+    link: '/api/effects',
+  },
+  {
+    name: 'validate',
+    icon: ShieldCheck,
+    description: 'Validate state with Zod, Yup or custom validator functions.',
+    link: '/api/validate',
+  },
 ];
 
 export function PluginsDoc() {
@@ -77,8 +99,10 @@ export function PluginsDoc() {
           </h2>
           <p className="mb-4 text-muted-foreground">
             @oxog/state uses a micro-kernel architecture with a plugin system that allows
-            you to extend the core functionality. Plugins can add new methods to stores,
-            intercept state changes, and integrate with external tools.
+            you to extend the core functionality. Plugins can add methods to stores, react to
+            state changes, and integrate with external tools. Besides the plugins below, the
+            package also exports <code>immer()</code> / <code>produce</code> and the{' '}
+            <code>selector()</code> plugin.
           </p>
 
           <h3 className="text-xl font-semibold mb-4">Using Plugins</h3>

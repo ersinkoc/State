@@ -1,30 +1,40 @@
 import { CodeBlock } from '@/components/code/CodeBlock';
 
-const getStateCode = `const store = createStore({ count: 0, name: 'John' });
+const getStateCode = `import { createStore } from '@oxog/state';
+
+const store = createStore({ count: 0, name: 'John' });
 
 // Get current state
 const state = store.getState();
-console.log(state); // { count: 0, name: 'John' }`;
+console.log(state); // { count: 0, name: 'John' }
 
-const setStateCode = `const store = createStore({ count: 0 });
+// getState() returns the live state object: treat it as read-only.
+// Mutating it bypasses subscribers; use setState, merge or the immer plugin.`;
 
-// Update with partial object
+const setStateCode = `import { createStore } from '@oxog/state';
+
+const store = createStore({ count: 0, name: 'John' });
+
+// Update with partial object (shallow merge)
 store.setState({ count: 10 });
 
 // Update with function
 store.setState((state) => ({ count: state.count + 1 }));
 
 // Update multiple properties
-store.setState({ count: 5, name: 'Jane' });`;
+store.setState({ count: 5, name: 'Jane' });
+console.log(store.getState()); // { count: 5, name: 'Jane' }`;
 
-const subscribeCode = `const store = createStore({ count: 0 });
+const subscribeCode = `import { createStore } from '@oxog/state';
+
+const store = createStore({ count: 0, name: 'John' });
 
 // Subscribe to all changes
 const unsubscribe = store.subscribe((state, prevState) => {
-  console.log('Changed:', prevState, '->', state);
+  console.log('Changed:', prevState.count, '->', state.count);
 });
 
-// Subscribe to specific value
+// Subscribe to a selected value (compared with shallow equality by default)
 const unsubCount = store.subscribe(
   (state) => state.count,
   (count, prevCount) => {
@@ -32,31 +42,36 @@ const unsubCount = store.subscribe(
   }
 );
 
-// Unsubscribe
-unsubscribe();`;
+store.setState({ name: 'Jane' }); // logs: Changed: 0 -> 0
+store.setState({ count: 1 });     // logs: Changed: 0 -> 1, Count changed: 0 -> 1
 
-const mergeCode = `const store = createStore({
+// Unsubscribe
+unsubscribe();
+unsubCount();`;
+
+const mergeCode = `import { createStore } from '@oxog/state';
+
+const store = createStore({
   user: { name: 'John', age: 30 },
-  settings: { theme: 'light' }
+  settings: { theme: 'light' },
 });
 
 // Deep merge
 store.merge({
   user: { name: 'Jane' }, // Only updates name, keeps age
-  settings: { theme: 'dark' }
+  settings: { theme: 'dark' },
 });
 
-// Result:
-// {
-//   user: { name: 'Jane', age: 30 },
-//   settings: { theme: 'dark' }
-// }`;
+console.log(store.getState());
+// { user: { name: 'Jane', age: 30 }, settings: { theme: 'dark' } }`;
 
-const resetCode = `const store = createStore({ count: 0, name: 'John' });
+const resetCode = `import { createStore } from '@oxog/state';
+
+const store = createStore({ count: 0, name: 'John' });
 
 store.setState({ count: 100, name: 'Jane' });
 
-// Reset to initial state
+// Reset to initial state (notifies subscribers)
 store.reset();
 console.log(store.getState()); // { count: 0, name: 'John' }`;
 
@@ -129,6 +144,12 @@ function subscribe<TSelected>(
 
             <h3 className="text-xl font-semibold mb-2">Example</h3>
             <CodeBlock code={subscribeCode} language="typescript" />
+
+            <ul className="list-disc list-inside text-muted-foreground space-y-2">
+              <li>A listener that throws is reported (<code>console.error</code> and plugin <code>onError</code>) and does not stop the other listeners.</li>
+              <li>A <code>setState</code> called from inside a listener is delivered after the current notification pass.</li>
+              <li>A listener added during a notification is first called for the next change.</li>
+            </ul>
           </div>
         </section>
 

@@ -2,75 +2,86 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft } from 'lucide-react';
 
-const signatureCode = `function logger(options?: LoggerOptions): Plugin
+const signatureCode = `function logger<TState = unknown>(options?: LoggerOptions<TState>): Plugin<TState>
+function createLogger<TState = unknown>(defaults?: LoggerOptions<TState>): (options?: LoggerOptions<TState>) => Plugin<TState>
 
-interface LoggerOptions {
+interface LoggerOptions<TState> {
   level?: 'debug' | 'info' | 'warn' | 'error';
+  logger?: Console;
   collapsed?: boolean;
   diff?: boolean;
+  colors?: boolean;
   timestamp?: boolean;
-  filter?: (action: string, state: any) => boolean;
+  filter?: (state: TState, prevState: TState) => boolean;
+  stateTransformer?: (state: TState) => unknown;
+  actionName?: string | ((state: TState, prevState: TState) => string);
+  name?: string;
+  enabled?: boolean;
 }`;
 
 const basicUsageCode = `import { createStore, logger } from '@oxog/state';
 
-const store = createStore({
-  count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-})
-.use(logger());
+const store = createStore(
+  { count: 0 },
+  { increment: (state) => ({ count: state.count + 1 }) }
+).use(logger({ timestamp: false }));
 
-// Console output on increment:
-// [Store] Action: increment
-// prev state: { count: 0 }
-// next state: { count: 1 }`;
+store.increment();
+// Console output (Node; in browsers the groups are collapsed and colored):
+// Store STATE_CHANGE
+//   prev state: { count: 0, increment: [Function: increment] }
+//   next state: { count: 1, increment: [Function: increment] }
+//   diff:
+//     count: 0 → 1`;
 
 const optionsCode = `import { createStore, logger, createLogger } from '@oxog/state';
 
 // Using logger with options
-const store = createStore({ count: 0 })
-  .use(logger({
-    level: 'debug',      // Minimum log level
-    collapsed: true,     // Collapse console groups
-    diff: true,          // Show state diff
-    timestamp: true,     // Show timestamps
-  }));
+const store = createStore({ count: 0 }).use(
+  logger({
+    name: 'Counter',     // Prefix of each log title
+    collapsed: false,    // Use console.group instead of groupCollapsed
+    diff: true,          // Show changed keys
+    timestamp: true,     // Append the time to the title
+    actionName: (state, prev) => \`count \${prev.count} -> \${state.count}\`,
+    stateTransformer: (state) => ({ ...state }), // What is printed
+  })
+);
 
-// Or use createLogger for reusable configuration
-const customLogger = createLogger({
-  level: 'info',
+// Or use createLogger for reusable defaults
+const devLogger = createLogger<{ count: number }>({
   collapsed: true,
   diff: true,
-  timestamp: true,
 });
 
-const store2 = createStore({ count: 0 }).use(customLogger);`;
+const store2 = createStore({ count: 0 }).use(devLogger({ name: 'Store 2' }));`;
 
 const filterCode = `import { createStore, logger } from '@oxog/state';
 
 const store = createStore({
   count: 0,
   lastUpdated: Date.now(),
-  $increment: (state) => ({ count: state.count + 1, lastUpdated: Date.now() }),
-  $updateTime: () => ({ lastUpdated: Date.now() }),
-})
-.use(logger({
-  // Only log when count changes
-  filter: (action, state) => action === 'increment',
-}));
+}).use(
+  logger({
+    // Only log changes of count
+    filter: (state, prevState) => state.count !== prevState.count,
+  })
+);
 
-// updateTime actions won't be logged`;
+store.setState({ count: 1, lastUpdated: Date.now() }); // logged
+store.setState({ lastUpdated: Date.now() });           // not logged`;
 
 const productionCode = `import { createStore, logger } from '@oxog/state';
 
-const store = createStore({ count: 0 });
+// Use the enabled option...
+const store = createStore({ count: 0 }).use(
+  logger({ enabled: process.env.NODE_ENV !== 'production' })
+);
 
-// Only add logger in development
+// ...or only add the logger in development
+const other = createStore({ count: 0 });
 if (process.env.NODE_ENV === 'development') {
-  store.use(logger({
-    collapsed: true,
-    diff: true,
-  }));
+  other.use(logger({ collapsed: true, diff: true }));
 }`;
 
 export function Logger() {
@@ -95,7 +106,8 @@ export function Logger() {
           <p className="text-muted-foreground mb-4">
             The <code>logger</code> plugin logs state changes to the console during
             development. It supports collapsible groups, state diffs, timestamps,
-            and custom filtering.
+            and custom filtering. Every change is logged under one action name
+            (<code>'STATE_CHANGE'</code> by default); action names of the store are not known to the logger.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Options</h2>
@@ -112,32 +124,50 @@ export function Logger() {
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>level</code></td>
                 <td className="py-2 pr-4"><code>string</code></td>
-                <td className="py-2 pr-4"><code>'info'</code></td>
-                <td className="py-2">Minimum log level</td>
+                <td className="py-2 pr-4"><code>'debug'</code></td>
+                <td className="py-2">Minimum level; changes are logged at 'info', so 'warn'/'error' log nothing</td>
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>collapsed</code></td>
                 <td className="py-2 pr-4"><code>boolean</code></td>
-                <td className="py-2 pr-4"><code>false</code></td>
+                <td className="py-2 pr-4"><code>true</code></td>
                 <td className="py-2">Collapse console groups</td>
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>diff</code></td>
                 <td className="py-2 pr-4"><code>boolean</code></td>
-                <td className="py-2 pr-4"><code>false</code></td>
+                <td className="py-2 pr-4"><code>true</code></td>
                 <td className="py-2">Show state diff</td>
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>timestamp</code></td>
                 <td className="py-2 pr-4"><code>boolean</code></td>
-                <td className="py-2 pr-4"><code>false</code></td>
+                <td className="py-2 pr-4"><code>true</code></td>
                 <td className="py-2">Show timestamps</td>
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>filter</code></td>
                 <td className="py-2 pr-4"><code>function</code></td>
                 <td className="py-2 pr-4"><code>undefined</code></td>
-                <td className="py-2">Filter which changes to log</td>
+                <td className="py-2"><code>(state, prevState) =&gt; boolean</code>; return false to skip a change</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>name</code></td>
+                <td className="py-2 pr-4"><code>string</code></td>
+                <td className="py-2 pr-4"><code>'Store'</code></td>
+                <td className="py-2">Prefix of each log title</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>actionName</code></td>
+                <td className="py-2 pr-4"><code>string | function</code></td>
+                <td className="py-2 pr-4"><code>'STATE_CHANGE'</code></td>
+                <td className="py-2">Title of each log entry</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>enabled</code></td>
+                <td className="py-2 pr-4"><code>boolean</code></td>
+                <td className="py-2 pr-4"><code>true</code></td>
+                <td className="py-2">Turn logging off</td>
               </tr>
             </tbody>
           </table>
@@ -156,7 +186,7 @@ export function Logger() {
 
           <h2 className="text-2xl font-semibold mb-4">Production Usage</h2>
           <p className="text-muted-foreground mb-4">
-            Only enable logging in development:
+            Only enable logging in development, with <code>enabled</code> or conditionally:
           </p>
           <CodeBlock code={productionCode} language="typescript" filename="production.ts" />
 

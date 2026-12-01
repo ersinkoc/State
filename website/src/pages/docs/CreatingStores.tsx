@@ -11,18 +11,23 @@ const store = createStore({
 
 console.log(store.getState()); // { count: 0, name: 'Guest' }`;
 
-const withActionsCode = `// Style 1: Inline actions (prefix with $)
+const withActionsCode = `import { createStore } from '@oxog/state';
+
+// Style 1: Inline actions (prefix with $; the $ is dropped from the name)
 const store = createStore({
   count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-  $decrement: (state) => ({ count: state.count - 1 }),
+  $increment: (state: { count: number }) => ({ count: state.count + 1 }),
+  $decrement: (state: { count: number }) => ({ count: state.count - 1 }),
 });
 
 store.increment();
 store.increment();
-store.decrement();`;
+store.decrement();
+console.log(store.getState().count); // 1`;
 
-const separateActionsCode = `// Style 2: Separate actions object
+const separateActionsCode = `import { createStore } from '@oxog/state';
+
+// Style 2: Separate actions object (state is typed automatically)
 const store = createStore(
   { count: 0 },
   {
@@ -30,23 +35,40 @@ const store = createStore(
     decrement: (state) => ({ count: state.count - 1 }),
     reset: () => ({ count: 0 }),
   }
-);`;
+);
 
-const fluentBuilderCode = `// Style 3: Fluent builder pattern
-const store = createStore({ count: 0 })
+store.increment();
+store.getState().increment(); // actions are also on the state
+console.log(store.getState().count); // 2`;
+
+const fluentBuilderCode = `import { createStore } from '@oxog/state';
+
+// Style 3: Fluent builder pattern
+const store = createStore({ count: 1 })
   .action('increment', (state) => ({ count: state.count + 1 }))
   .action('decrement', (state) => ({ count: state.count - 1 }))
-  .action('double', (state) => ({ count: state.count * 2 }));`;
+  .action('double', (state) => ({ count: state.count * 2 }));
 
-const typedStoreCode = `interface State {
+store.double();
+console.log(store.getState().count); // 2`;
+
+const typedStoreCode = `import { createStore } from '@oxog/state';
+
+interface State {
   count: number;
   user: { name: string; age: number } | null;
 }
 
-const store = createStore<State>({
+const initialState: State = {
   count: 0,
   user: null,
-});`;
+};
+
+const store = createStore(initialState, {
+  setUser: (_state, user: State['user']) => ({ user }),
+});
+
+store.setUser({ name: 'Ada', age: 36 });`;
 
 export function CreatingStores() {
   return (
@@ -98,7 +120,9 @@ export function CreatingStores() {
             <li><strong>Initial state</strong>: Plain object with your data</li>
             <li><strong>Actions</strong>: Functions that transform state</li>
             <li>Actions receive current state and return partial updates</li>
-            <li>Actions are automatically bound to the store</li>
+            <li>Actions are bound to the store: call them as <code>store.name()</code> or <code>store.getState().name()</code></li>
+            <li>A function in the initial state <em>without</em> the <code>$</code> prefix is kept as plain data, not turned into an action</li>
+            <li><code>reset()</code> restores the initial state; actions stay available</li>
           </ul>
         </div>
 

@@ -1,13 +1,16 @@
 import { CodeBlock } from '@/components/code/CodeBlock';
 
-const useStoreCode = `import { useStore } from '@oxog/state';
-import { createStore } from '@oxog/state';
+const useStoreCode = `import { createStore, useStore } from '@oxog/state';
 
-const store = createStore({
-  count: 0,
-  user: null,
-  increment: (state) => ({ count: state.count + 1 }),
-});
+interface User {
+  id: number;
+  name: string;
+}
+
+const store = createStore(
+  { count: 0, user: null as User | null },
+  { increment: (state) => ({ count: state.count + 1 }) }
+);
 
 function Counter() {
   // Select the entire state
@@ -16,7 +19,7 @@ function Counter() {
   // Select a specific value
   const count = useStore(store, (s) => s.count);
 
-  // Select with custom equality check
+  // Select with custom equality check: no re-render while the user id stays the same
   const user = useStore(
     store,
     (s) => s.user,
@@ -26,17 +29,29 @@ function Counter() {
   // Select an action
   const increment = useStore(store, (s) => s.increment);
 
-  return <button onClick={increment}>{count}</button>;
+  return (
+    <button onClick={() => increment()} title={user?.name ?? state.user?.name}>
+      {count}
+    </button>
+  );
 }`;
 
-const subscriptionCode = `// useStore uses useSyncExternalStore internally
-// This ensures optimal performance and SSR compatibility
+const subscriptionCode = `import { createStore, useStore } from '@oxog/state';
 
-// Selecting multiple values
-const count = useStore(store, (s) => s.count);
-const name = useStore(store, (s) => s.name);
+const store = createStore({ count: 0, name: 'John' });
 
-// The component only re-renders when the selected value changes`;
+// useStore is built on React's useSyncExternalStore (SSR-safe).
+// The selection is compared with the equality function (shallow by default)
+// and the previous value is reused when equal, so selectors may return
+// new objects or arrays without extra renders or render loops.
+function Summary() {
+  const count = useStore(store, (s) => s.count);
+  const name = useStore(store, (s) => s.name);
+  const both = useStore(store, (s) => ({ count: s.count, name: s.name }));
+
+  // Re-renders only when count or name change
+  return <p>{name}: {count} ({both.count})</p>;
+}`;
 
 export function UseStore() {
   return (

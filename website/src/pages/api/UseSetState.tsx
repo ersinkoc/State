@@ -40,15 +40,17 @@ function Form() {
   );
 }`;
 
-const functionUpdaterCode = `import { useSetState } from '@oxog/state';
+const functionUpdaterCode = `import { createStore, useStore, useSetState } from '@oxog/state';
+
+const store = createStore({ count: 0 });
 
 function Counter() {
-  const count = useStore(store, s => s.count);
+  const count = useStore(store, (s) => s.count);
   const setState = useSetState(store);
 
   // Function updater for accessing current state
-  const increment = () => setState(state => ({ count: state.count + 1 }));
-  const decrement = () => setState(state => ({ count: state.count - 1 }));
+  const increment = () => setState((state) => ({ count: state.count + 1 }));
+  const decrement = () => setState((state) => ({ count: state.count - 1 }));
 
   return (
     <div>
@@ -59,7 +61,8 @@ function Counter() {
   );
 }`;
 
-const dynamicUpdateCode = `import { useSetState } from '@oxog/state';
+const dynamicUpdateCode = `import type { ChangeEvent } from 'react';
+import { createStore, useStore, useSetState } from '@oxog/state';
 
 const store = createStore({
   firstName: '',
@@ -73,7 +76,7 @@ function DynamicForm() {
   const setState = useSetState(store);
 
   // Single handler for all inputs using computed property names
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setState({ [name]: value });
   };
@@ -88,8 +91,10 @@ function DynamicForm() {
   );
 }`;
 
-const stableReferenceCode = `import { useSetState } from '@oxog/state';
-import { useCallback, memo } from 'react';
+const stableReferenceCode = `import { memo, useCallback } from 'react';
+import { createStore, useSetState } from '@oxog/state';
+
+const store = createStore({ name: '' });
 
 const ExpensiveChild = memo(({ onUpdate }: { onUpdate: (value: string) => void }) => {
   console.log('Child rendered');
@@ -97,11 +102,11 @@ const ExpensiveChild = memo(({ onUpdate }: { onUpdate: (value: string) => void }
 });
 
 function Parent() {
-  // setState is stable - doesn't change between renders
+  // setState is stable - the same function on every render
   const setState = useSetState(store);
 
-  // No need for useCallback - setState is already stable
-  const handleUpdate = (value: string) => setState({ name: value });
+  // Because setState never changes, this callback is created only once
+  const handleUpdate = useCallback((value: string) => setState({ name: value }), [setState]);
 
   return <ExpensiveChild onUpdate={handleUpdate} />;
 }`;

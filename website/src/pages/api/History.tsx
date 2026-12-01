@@ -1,145 +1,137 @@
 import { CodeBlock } from '@/components/code/CodeBlock';
 import { RefreshCw, Undo2, Redo2, History as HistoryIcon } from 'lucide-react';
 
-const basicUsageCode = `import { createStore } from '@oxog/state';
-import { history } from '@oxog/state';
+const basicUsageCode = `import { createStore, history, hasHistory } from '@oxog/state';
 
 const store = createStore({
   count: 0,
-  items: [],
-})
-.use(history());
+  items: [] as string[],
+}).use(history());
 
 // Make some changes
 store.setState({ count: 1 });
 store.setState({ count: 2 });
 store.setState({ count: 3 });
 
-// Undo last change
-store.undo(); // count: 2
+// The plugin adds undo/redo at runtime; hasHistory() narrows the type
+if (hasHistory(store)) {
+  store.undo(); // count: 2
+  store.undo(); // count: 1
+  store.redo(); // count: 2
+}
+console.log(store.getState().count); // 2`;
 
-// Undo again
-store.undo(); // count: 1
-
-// Redo
-store.redo(); // count: 2`;
-
-const optionsCode = `interface HistoryOptions {
-  // Maximum history entries (default: 100)
+const optionsCode = `interface HistoryOptions<TState> {
+  // Maximum number of undo steps (default: 50)
   limit?: number;
 
-  // Filter which state changes to track
-  filter?: (state: State, prevState: State) => boolean;
-
-  // Paths to track (default: all)
-  paths?: string[];
+  // Only changes to these top-level keys create a history entry (default: any change)
+  keys?: Array<keyof TState>;
 }`;
 
-const limitedHistoryCode = `const store = createStore({ count: 0 })
-.use(history({
-  limit: 50, // Keep last 50 states
-}));
+const limitedHistoryCode = `import { createStore, history, hasHistory } from '@oxog/state';
 
-// When limit is exceeded, oldest entries are removed
-for (let i = 0; i < 100; i++) {
+const store = createStore({ count: 0 }).use(history({ limit: 50 }));
+
+// When the limit is exceeded, the oldest entries are removed
+for (let i = 1; i <= 100; i++) {
   store.setState({ count: i });
 }
 
-// Only last 50 states are available for undo`;
+// Only the last 50 steps can be undone
+if (hasHistory(store)) {
+  while (store.canUndo()) store.undo();
+}
+console.log(store.getState().count); // 50`;
 
-const filteredHistoryCode = `const store = createStore({
+const filteredHistoryCode = `import { createStore, history, hasHistory } from '@oxog/state';
+
+const store = createStore({
   text: '',
   cursorPosition: 0,
-})
-.use(history({
-  // Only track text changes, not cursor movement
-  filter: (state, prevState) => state.text !== prevState.text,
-}));
+}).use(
+  history({
+    // Only text changes create history entries, cursor movement does not
+    keys: ['text'],
+  })
+);
 
-// Typing "hello" creates 5 history entries
 store.setState({ text: 'h', cursorPosition: 1 });
 store.setState({ text: 'he', cursorPosition: 2 });
-store.setState({ text: 'hel', cursorPosition: 3 });
-store.setState({ text: 'hell', cursorPosition: 4 });
-store.setState({ text: 'hello', cursorPosition: 5 });
+store.setState({ cursorPosition: 0 }); // not recorded
 
-// Cursor movement doesn't create history
-store.setState({ text: 'hello', cursorPosition: 0 });`;
+if (hasHistory(store)) {
+  store.undo();
+  console.log(store.getState().text); // 'h'
+}`;
 
-const pathsHistoryCode = `const store = createStore({
-  user: { name: 'John', email: 'john@example.com' },
-  ui: { sidebarOpen: true },
-  cache: { data: null },
-})
-.use(history({
-  // Only track user changes
-  paths: ['user'],
-}));
+const pathsHistoryCode = `import { createStore, history, hasHistory } from '@oxog/state';
 
-// Creates history entry
-store.setState({ user: { name: 'Jane', email: 'jane@example.com' } });
+const store = createStore({ count: 0 }).use(history());
 
-// Does NOT create history entry
-store.setState({ ui: { sidebarOpen: false } });`;
+store.setState({ count: 1 });
 
-const historyStateCode = `const store = createStore({ count: 0 })
-.use(history());
+if (hasHistory(store)) {
+  // undo()/redo() are not recorded as new changes (also inside batch())
+  store.undo();
+  console.log(store.canUndo(), store.canRedo()); // false true
 
-// Check history state
-const canUndo = store.canUndo();  // boolean
-const canRedo = store.canRedo();  // boolean
+  // A new change clears the redo stack
+  store.setState({ count: 5 });
+  console.log(store.canRedo()); // false
 
-// Get history info
-const info = store.getHistoryInfo();
-// {
-//   past: 5,      // number of undo steps available
-//   future: 2,    // number of redo steps available
-//   current: 3,   // current position in history
-// }
+  // Forget all undo/redo steps
+  store.clearHistory();
+  console.log(store.canUndo()); // false
+}`;
 
-// Clear history
-store.clearHistory();`;
+const historyStateCode = `import { createStore, history, type HistoryStore } from '@oxog/state';
 
-const reactExampleCode = `function UndoRedoControls() {
+interface Doc {
+  text: string;
+}
+
+// Or cast once instead of calling hasHistory() everywhere
+const base = createStore<Doc>({ text: '' }).use(history());
+export const store = base as typeof base & HistoryStore<Doc>;
+
+store.setState({ text: 'draft' });
+console.log(store.canUndo()); // true
+console.log(store.canRedo()); // false`;
+
+const reactExampleCode = `import { useEffect } from 'react';
+import { useStore } from '@oxog/state';
+import { store } from './store';
+
+function UndoRedoControls() {
+  // Re-evaluated after every state change
   const canUndo = useStore(store, () => store.canUndo());
   const canRedo = useStore(store, () => store.canRedo());
 
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) store.redo();
+        else store.undo();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   return (
     <div className="flex gap-2">
-      <button
-        onClick={() => store.undo()}
-        disabled={!canUndo}
-      >
+      <button onClick={() => store.undo()} disabled={!canUndo}>
         Undo
       </button>
-      <button
-        onClick={() => store.redo()}
-        disabled={!canRedo}
-      >
+      <button onClick={() => store.redo()} disabled={!canRedo}>
         Redo
       </button>
     </div>
   );
-}
-
-// With keyboard shortcuts
-useEffect(() => {
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey) {
-      if (e.key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        store.undo();
-      }
-      if (e.key === 'z' && e.shiftKey) {
-        e.preventDefault();
-        store.redo();
-      }
-    }
-  };
-
-  window.addEventListener('keydown', handleKeyDown);
-  return () => window.removeEventListener('keydown', handleKeyDown);
-}, []);`;
+}`;
 
 export function History() {
   return (
@@ -156,7 +148,7 @@ export function History() {
             <div>
               <h3 className="font-semibold mb-1">Undo/Redo Made Simple</h3>
               <p className="text-sm text-muted-foreground">
-                Add time-travel capabilities to any store with a single plugin.
+                Adds undo(), redo(), canUndo(), canRedo() and clearHistory() to the store.
               </p>
             </div>
           </div>
@@ -172,29 +164,30 @@ export function History() {
             History Limit
           </h2>
           <p className="text-muted-foreground mb-4">
-            Limit memory usage by capping history entries:
+            Cap the number of undo steps (default 50):
           </p>
           <CodeBlock code={limitedHistoryCode} language="typescript" />
 
-          <h2 className="text-2xl font-semibold mb-4 mt-8">Filtered History</h2>
+          <h2 className="text-2xl font-semibold mb-4 mt-8">Tracking Specific Keys</h2>
           <p className="text-muted-foreground mb-4">
-            Only track significant changes:
+            Only record changes to some keys. Undo restores the whole recorded state:
           </p>
           <CodeBlock code={filteredHistoryCode} language="typescript" />
 
-          <h2 className="text-2xl font-semibold mb-4 mt-8">Path-Based Tracking</h2>
+          <h2 className="text-2xl font-semibold mb-4 mt-8">Undo, Redo and Clear</h2>
           <p className="text-muted-foreground mb-4">
-            Track changes to specific state paths:
+            Undo and redo are not recorded as new changes; a new change clears the redo stack:
           </p>
           <CodeBlock code={pathsHistoryCode} language="typescript" />
 
           <h2 className="text-2xl font-semibold mb-4 mt-8 flex items-center gap-2">
             <Undo2 className="w-5 h-5 text-primary" />
             <Redo2 className="w-5 h-5 text-primary" />
-            History State
+            Typing the Store
           </h2>
           <p className="text-muted-foreground mb-4">
-            Query and manage history state:
+            The methods are added at runtime, so the store type does not include them. Use{' '}
+            <code>hasHistory(store)</code> or cast to <code>HistoryStore</code>:
           </p>
           <CodeBlock code={historyStateCode} language="typescript" />
 
@@ -211,8 +204,7 @@ export function History() {
               <li><code>store.redo()</code> - Redo last undone change</li>
               <li><code>store.canUndo()</code> - Check if undo is available</li>
               <li><code>store.canRedo()</code> - Check if redo is available</li>
-              <li><code>store.clearHistory()</code> - Clear all history</li>
-              <li><code>store.getHistoryInfo()</code> - Get history state info</li>
+              <li><code>store.clearHistory()</code> - Clear all undo/redo steps</li>
             </ul>
           </div>
         </div>

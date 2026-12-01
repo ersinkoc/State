@@ -5,32 +5,35 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 const createStoreCode = `import { createStore } from '@oxog/state';
 
 // Create a store with state and actions
-const store = createStore({
-  count: 0,
-  name: 'World',
-  increment: (state) => ({ count: state.count + 1 }),
-  decrement: (state) => ({ count: state.count - 1 }),
-  setName: (state, name: string) => ({ name }),
-});
+export const store = createStore(
+  { count: 0, name: 'World' },
+  {
+    increment: (state) => ({ count: state.count + 1 }),
+    decrement: (state) => ({ count: state.count - 1 }),
+    setName: (_state, name: string) => ({ name }),
+  }
+);
 
-// Access the state
-console.log(store.getState()); // { count: 0, name: 'World' }
+// Read the state
+console.log(store.getState().count); // 0
 
-// Call an action
+// Call an action (on the store or on the state)
 store.increment();
-console.log(store.getState()); // { count: 1, name: 'World' }
+store.getState().setName('Alice');
+console.log(store.getState().count, store.getState().name); // 1 Alice
 
-// Update state directly
+// Update state directly (shallow merge)
 store.setState({ count: 10 });
-console.log(store.getState()); // { count: 10, name: 'World' }`;
+console.log(store.getState().count); // 10`;
 
 const reactHookCode = `import { useStore } from '@oxog/state';
+import { store } from './store';
 
 function Counter() {
-  // Select the entire state
+  // Select the entire state (re-renders on every change)
   const state = useStore(store);
 
-  // Select a specific value
+  // Select a specific value (re-renders only when it changes)
   const count = useStore(store, (s) => s.count);
 
   // Select an action
@@ -38,8 +41,8 @@ function Counter() {
 
   return (
     <div>
-      <p>Count: {count}</p>
-      <button onClick={increment}>+</button>
+      <p>Hello {state.name}, count: {count}</p>
+      <button onClick={() => increment()}>+</button>
     </div>
   );
 }`;

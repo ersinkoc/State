@@ -2,133 +2,130 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 
-const signatureCode = `function createFederation<T extends Record<string, Store<any>>>(
-  stores: T
-): Federation<T>
+const signatureCode = `function createFederation<Stores extends Record<string, Store<any>>>(
+  stores: Stores,
+  options?: { name?: string; debug?: boolean }
+): Federation<Stores>
 
-interface Federation<T> {
-  getState(): FederatedState<T>;
-  subscribe(listener: (state: FederatedState<T>) => void): () => void;
-  subscribeStore<K extends keyof T>(
-    key: K,
-    listener: (state: StoreState<T[K]>) => void
+interface Federation<Stores> {
+  readonly stores: Stores;
+  getState(): FederatedState<Stores>;
+  subscribe(
+    listener: (state: FederatedState<Stores>, prevState: FederatedState<Stores>, changedStore: keyof Stores) => void
   ): () => void;
-  stores: T;
+  subscribeStore<K extends keyof Stores>(
+    name: K,
+    listener: (state: StoreState<Stores[K]>, prevState: StoreState<Stores[K]>) => void
+  ): () => void;
+  getStore<K extends keyof Stores>(name: K): Stores[K];
+  transaction(fn: (stores: Stores) => void): void;
+  transactionAsync(fn: (stores: Stores) => Promise<void>): Promise<void>;
+  destroy(): void;
 }`;
 
 const basicUsageCode = `import { createStore, createFederation } from '@oxog/state';
 
 // Create independent stores
-const userStore = createStore({
-  name: 'John',
-  email: 'john@example.com',
-  $updateName: (state, name: string) => ({ name }),
-});
+export const userStore = createStore(
+  { name: 'John', email: 'john@example.com' },
+  { updateName: (_state, name: string) => ({ name }) }
+);
 
-const cartStore = createStore({
-  items: [] as Array<{ id: string; qty: number }>,
-  $addItem: (state, id: string) => ({
-    items: [...state.items, { id, qty: 1 }],
-  }),
-});
+export const cartStore = createStore(
+  { items: [] as Array<{ id: string; qty: number }> },
+  {
+    addItem: (state, id: string) => ({
+      items: [...state.items, { id, qty: 1 }],
+    }),
+  }
+);
 
-const settingsStore = createStore({
+export const settingsStore = createStore({
   theme: 'light' as 'light' | 'dark',
   language: 'en',
 });
 
 // Create federation
-const federation = createFederation({
+export const federation = createFederation({
   user: userStore,
   cart: cartStore,
   settings: settingsStore,
 });`;
 
-const accessingStateCode = `// Get complete federated state
+const accessingStateCode = `import { federation } from './federation';
+
+// Get complete federated state (a new object on each call)
 const state = federation.getState();
 console.log(state.user.name);       // 'John'
 console.log(state.cart.items);      // []
 console.log(state.settings.theme);  // 'light'
 
 // Subscribe to all changes
-const unsubscribe = federation.subscribe((state) => {
-  console.log('State changed:', state);
+const unsubscribe = federation.subscribe((state, prevState, changedStore) => {
+  console.log(\`\${String(changedStore)} changed\`);
 });
 
-// Subscribe to specific store
+// Subscribe to one member store
 const unsubUser = federation.subscribeStore('user', (userState) => {
-  console.log('User changed:', userState);
+  console.log('User changed:', userState.name);
 });
 
 // Access individual stores directly
 federation.stores.user.setState({ name: 'Jane' });
-federation.stores.cart.getState().addItem('product-1');`;
+federation.stores.cart.addItem('product-1');
 
-const reactUsageCode = `import { useFederation, useFederationStore } from '@oxog/state';
+unsubscribe();
+unsubUser();`;
 
-// Use entire federation state
-function App() {
-  const state = useFederation(federation);
+const reactUsageCode = `import { useStore } from '@oxog/state';
+import { federation } from './federation';
 
-  return (
-    <div>
-      <h1>Welcome, {state.user.name}</h1>
-      <p>Cart: {state.cart.items.length} items</p>
-      <p>Theme: {state.settings.theme}</p>
-    </div>
-  );
-}
-
-// Use specific store from federation
+// No federation-specific hooks: subscribe to the member stores
 function UserProfile() {
-  const user = useFederationStore(federation, 'user');
-
-  return <h1>{user.name}</h1>;
+  const name = useStore(federation.stores.user, (s) => s.name);
+  return <h1>{name}</h1>;
 }
 
-// Use with selector
 function CartCount() {
-  const itemCount = useFederationStore(
-    federation,
-    'cart',
-    (s) => s.items.length
-  );
-
+  const itemCount = useStore(federation.stores.cart, (s) => s.items.length);
   return <span>{itemCount} items</span>;
 }`;
 
-const typesCode = `import { createFederation, InferFederationState } from '@oxog/state';
+const typesCode = `import type { FederatedState } from '@oxog/state';
+import { federation } from './federation';
 
-const federation = createFederation({
-  user: userStore,
-  cart: cartStore,
-});
+type AppState = FederatedState<typeof federation.stores>;
+// { user: {...user state}; cart: {...cart state}; settings: {...settings state} }
 
-// Infer complete state type
-type AppState = InferFederationState<typeof federation>;
-// {
-//   user: { name: string; email: string; updateName: (name: string) => void };
-//   cart: { items: Array<{ id: string; qty: number }>; addItem: (id: string) => void };
-// }`;
+function describe(state: AppState) {
+  return \`\${state.user.name}: \${state.cart.items.length} items, \${state.settings.theme} theme\`;
+}
 
-const crossStoreCode = `// Stores can react to each other via subscriptions
-userStore.subscribe(
-  (state) => state.name,
-  (name) => {
-    // Update analytics when user name changes
-    analyticsStore.setState({ lastUserName: name });
-  }
-);
+console.log(describe(federation.getState())); // 'John: 0 items, light theme'`;
 
-// Or coordinate through effects
+const crossStoreCode = `import { federation, userStore, cartStore } from './federation';
+
+// Stores can react to each other via subscriptions
 cartStore.subscribe(
   (state) => state.items.length,
-  (count) => {
-    if (count > 0) {
-      settingsStore.setState({ hasActiveCart: true });
-    }
-  }
-);`;
+  (count) => console.log(\`cart has \${count} items\`)
+);
+
+// Update several stores together: federation listeners are notified once,
+// and all stores are restored to their previous state if the function throws
+federation.transaction(({ user, cart }) => {
+  user.setState({ name: 'Guest' });
+  cart.setState({ items: [] });
+});
+
+try {
+  federation.transaction(({ user }) => {
+    user.setState({ name: 'Temporary' });
+    throw new Error('validation failed');
+  });
+} catch {
+  console.log(userStore.getState().name); // 'Guest' (rolled back)
+}`;
 
 export function CreateFederation() {
   return (
@@ -151,8 +148,9 @@ export function CreateFederation() {
           <h2 className="text-2xl font-semibold mb-4">Description</h2>
           <p className="text-muted-foreground mb-4">
             <code>createFederation</code> combines multiple independent stores into
-            a single interface while keeping them decoupled. Each store maintains
-            its own state and can be updated independently.
+            a single interface while keeping them decoupled. Each store keeps its own state and
+            can be updated independently; the federation reads all of them and notifies its
+            listeners when any member changes.
           </p>
 
           <h2 className="text-2xl font-semibold mb-4">Parameters</h2>
@@ -170,6 +168,11 @@ export function CreateFederation() {
                 <td className="py-2 pr-4"><code>Record&lt;string, Store&gt;</code></td>
                 <td className="py-2">Object mapping names to stores</td>
               </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>options</code></td>
+                <td className="py-2 pr-4"><code>{'{ name?, debug? }'}</code></td>
+                <td className="py-2">Optional name and transaction logging</td>
+              </tr>
             </tbody>
           </table>
 
@@ -185,9 +188,11 @@ export function CreateFederation() {
           <h2 className="text-2xl font-semibold mb-4">TypeScript</h2>
           <CodeBlock code={typesCode} language="typescript" filename="types.ts" />
 
-          <h2 className="text-2xl font-semibold mb-4">Cross-Store Communication</h2>
+          <h2 className="text-2xl font-semibold mb-4">Cross-Store Communication and Transactions</h2>
           <p className="text-muted-foreground mb-4">
-            Stores in a federation can still react to each other:
+            Stores in a federation can still react to each other, and <code>transaction</code>{' '}
+            groups updates. Subscribers of the individual stores are still notified for every update
+            inside a transaction; only federation listeners are batched:
           </p>
           <CodeBlock code={crossStoreCode} language="typescript" filename="cross-store.ts" />
 
@@ -213,8 +218,20 @@ export function CreateFederation() {
                 <td className="py-2">Subscribe to specific store changes</td>
               </tr>
               <tr className="border-b border-border">
-                <td className="py-2 pr-4"><code>stores</code></td>
+                <td className="py-2 pr-4"><code>getStore(name)</code> / <code>stores</code></td>
                 <td className="py-2">Direct access to individual stores</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>transaction(fn)</code></td>
+                <td className="py-2">Synchronous multi-store update; one federation notification; rollback on error</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>transactionAsync(fn)</code></td>
+                <td className="py-2">Same for an async function</td>
+              </tr>
+              <tr className="border-b border-border">
+                <td className="py-2 pr-4"><code>destroy()</code></td>
+                <td className="py-2">Unsubscribe from all member stores</td>
               </tr>
             </tbody>
           </table>
@@ -224,7 +241,7 @@ export function CreateFederation() {
             <ul className="list-disc list-inside text-muted-foreground">
               <li><strong>Large applications</strong> - Keep domain logic separated</li>
               <li><strong>Team collaboration</strong> - Different teams own different stores</li>
-              <li><strong>Lazy loading</strong> - Add stores to federation dynamically</li>
+              <li><strong>Cross-store updates</strong> - Group updates with <code>transaction()</code></li>
               <li><strong>Testing</strong> - Test stores independently or together</li>
             </ul>
           </div>
