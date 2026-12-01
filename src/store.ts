@@ -11,6 +11,7 @@ import type {
   StoreBuilder,
   StoreOptions,
 } from './types.js';
+import { StoreError, StoreErrorCode } from './types.js';
 import { deepClone, deepMerge, shallowEqual, isFunction } from './utils/index.js';
 import { createKernel, type Kernel } from './kernel.js';
 import { sharedBatchContext as globalBatchContext, type BatchContext } from './batch-context.js';
@@ -210,7 +211,7 @@ class StoreImpl<TState> implements Store<TState> {
   /** Check if store is destroyed. */
   private checkNotDestroyed(): void {
     if (this.destroyed) {
-      throw new Error('Cannot use destroyed store');
+      throw new StoreError(StoreErrorCode.STORE_DESTROYED, 'Cannot use destroyed store');
     }
   }
 

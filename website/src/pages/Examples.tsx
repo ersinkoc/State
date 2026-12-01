@@ -158,7 +158,8 @@ function TextEditor() {
   );
 }`;
 
-const vanillaCode = `import { createStore } from '@oxog/state';
+const vanillaCode = `// '@oxog/state/vanilla' has the same API without the React hooks (no react needed)
+import { createStore } from '@oxog/state/vanilla';
 
 const store = createStore(
   { count: 0 },

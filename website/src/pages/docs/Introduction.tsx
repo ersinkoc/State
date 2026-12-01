@@ -75,16 +75,16 @@ export function Introduction() {
 
           <h3 className="text-xl font-semibold mb-4">Bundle Size</h3>
           <p className="text-muted-foreground mb-4">
-            Measured with esbuild (minified, tree-shaken, gzip -9, React external) for v1.3.0:
-            <code>createStore</code> alone is about 2.9 KB gzipped, <code>createStore</code> +{' '}
-            <code>useStore</code> + <code>batch</code> about 3.1 KB, and everything the package
-            exports about 12.3 KB.
+            Measured with esbuild (minified, tree-shaken, gzip -9, React external) for v1.3.1:
+            <code>createStore</code> alone is about 3.0 KB gzipped, <code>createStore</code> +{' '}
+            <code>useStore</code> + <code>batch</code> about 3.2 KB, and everything the package
+            exports about 12.7 KB.
           </p>
 
           <div className="flex items-center gap-4 p-4 bg-muted rounded-lg">
             <Package className="w-8 h-8 text-primary" />
             <div>
-              <div className="text-2xl font-bold">~2.9 KB</div>
+              <div className="text-2xl font-bold">~3.0 KB</div>
               <div className="text-sm text-muted-foreground">createStore, minified + gzipped</div>
             </div>
           </div>

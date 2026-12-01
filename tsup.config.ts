@@ -18,12 +18,14 @@ const reactGlobal: Plugin = {
 };
 
 export default defineConfig([
-  // Main bundle (ESM + CJS)
+  // Main bundle (ESM + CJS). `vanilla` is the same API without the React
+  // hooks and never imports react; shared code is split into a common chunk
+  // so both entries use the same classes and module state.
   {
-    entry: ['src/index.ts'],
+    entry: ['src/index.ts', 'src/vanilla.ts'],
     format: ['cjs', 'esm'],
     dts: true,
-    splitting: false,
+    splitting: true,
     sourcemap: true,
     clean: true,
     treeshake: true,

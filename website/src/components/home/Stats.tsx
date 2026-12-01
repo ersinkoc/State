@@ -3,7 +3,7 @@ import { Package, Shield, Code, Layers } from 'lucide-react';
 const stats = [
   {
     icon: Package,
-    value: '~2.9 KB',
+    value: '~3 KB',
     label: 'Gzipped',
     description: 'createStore, minified + tree-shaken',
     gradient: 'from-violet-500 to-purple-600',

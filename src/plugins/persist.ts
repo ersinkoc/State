@@ -98,23 +98,31 @@ export const sessionStorage: StorageLike = {
 function createDebounced<T extends (...args: any[]) => any>(
   fn: T,
   delay: number
-): T & { cancel: () => void } {
+): T & { flush: () => void } {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let pendingArgs: Parameters<T> | null = null;
 
   const debounced = ((...args: Parameters<T>) => {
     if (timeoutId) {
       clearTimeout(timeoutId);
     }
+    pendingArgs = args;
     timeoutId = setTimeout(() => {
-      fn(...args);
       timeoutId = null;
+      const callArgs = pendingArgs!;
+      pendingArgs = null;
+      fn(...callArgs);
     }, delay);
-  }) as T & { cancel: () => void };
+  }) as T & { flush: () => void };
 
-  debounced.cancel = () => {
+  // Run a pending call now (used on destroy so the last change is saved).
+  debounced.flush = () => {
     if (timeoutId) {
       clearTimeout(timeoutId);
       timeoutId = null;
+      const callArgs = pendingArgs!;
+      pendingArgs = null;
+      fn(...callArgs);
     }
   };
 
@@ -192,7 +200,7 @@ export function persist<TState>(options: PersistOptions<TState>): Plugin<TState>
     onPersistError,
   } = options;
 
-  let cancelDebounce: (() => void) | null = null;
+  let flushDebounce: (() => void) | null = null;
 
   return {
     name: 'persist',
@@ -303,21 +311,21 @@ export function persist<TState>(options: PersistOptions<TState>): Plugin<TState>
       };
 
       // Apply debounce if configured
-      const debouncedPersist = writeDebounce && writeDebounce > 0
-        ? createDebounced(persistState, writeDebounce)
-        : persistState;
-
+      let debouncedPersist: (state: TState) => void = persistState;
       if (writeDebounce && writeDebounce > 0) {
-        cancelDebounce = () => (debouncedPersist as any).cancel?.();
+        const debounced = createDebounced(persistState, writeDebounce);
+        flushDebounce = debounced.flush;
+        debouncedPersist = debounced;
       }
 
       // Subscribe to state changes and persist
       store.subscribe(debouncedPersist);
     },
     onDestroy() {
-      // Cancel pending debounced writes
-      if (cancelDebounce) {
-        cancelDebounce();
+      // Write a pending debounced change now instead of dropping it
+      if (flushDebounce) {
+        flushDebounce();
+        flushDebounce = null;
       }
     },
   };

@@ -1,4 +1,5 @@
 import type { Plugin, Store } from './types.js';
+import { StoreError, StoreErrorCode } from './types.js';
 
 /**
  * Plugin instance with runtime state.
@@ -90,7 +91,8 @@ export class Kernel {
    * @param plugin - The plugin to register
    * @param options - Plugin options
    * @param store - The store instance
-   * @throws {Error} If plugin already registered or dependencies missing
+   * @throws {StoreError} If the plugin is invalid, already registered, has missing
+   *   dependencies or its install function throws
    */
   register<TState>(
     plugin: Plugin<TState>,
@@ -99,19 +101,26 @@ export class Kernel {
   ): void {
     // Validate plugin
     if (!plugin.name || !plugin.version || typeof plugin.install !== 'function') {
-      throw new Error('Invalid plugin: must have name, version, and install function');
+      throw new StoreError(
+        StoreErrorCode.INVALID_PLUGIN,
+        'Invalid plugin: must have name, version, and install function'
+      );
     }
 
     // Check for duplicate
     if (this.plugins.has(plugin.name)) {
-      throw new Error(`Plugin '${plugin.name}' is already registered`);
+      throw new StoreError(
+        StoreErrorCode.PLUGIN_EXISTS,
+        `Plugin '${plugin.name}' is already registered`
+      );
     }
 
     // Check dependencies
     if (plugin.dependencies) {
       for (const dep of plugin.dependencies) {
         if (!this.plugins.has(dep)) {
-          throw new Error(
+          throw new StoreError(
+            StoreErrorCode.PLUGIN_DEPENDENCY_MISSING,
             `Plugin '${plugin.name}' requires '${dep}' to be registered first`
           );
         }
@@ -128,7 +137,11 @@ export class Kernel {
     try {
       plugin.install(store, options);
     } catch (error) {
-      throw new Error(`Failed to install plugin '${plugin.name}': ${error}`);
+      throw new StoreError(
+        StoreErrorCode.PLUGIN_INSTALL_FAILED,
+        `Failed to install plugin '${plugin.name}': ${error}`,
+        { cause: error }
+      );
     }
 
     this.plugins.set(plugin.name, instance);

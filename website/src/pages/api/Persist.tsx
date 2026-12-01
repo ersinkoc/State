@@ -205,7 +205,7 @@ export function Persist() {
           </h2>
           <p className="text-muted-foreground mb-4">
             Avoid excessive writes during rapid updates. A write that is still pending when the
-            store is destroyed is dropped:
+            store is destroyed is saved immediately (since v1.3.1):
           </p>
           <CodeBlock code={debounceCode} language="typescript" />
 

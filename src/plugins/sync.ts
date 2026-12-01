@@ -2,6 +2,8 @@
  * Sync plugin - Cross-tab state synchronization.
  *
  * Synchronizes state across browser tabs using BroadcastChannel API.
+ * A newly opened tab asks the open tabs for their state instead of
+ * broadcasting its initial state; every local change is broadcast.
  *
  * @example
  * ```typescript
@@ -76,13 +78,27 @@ export function sync<TState>(options: SyncOptions = {}): Plugin<TState> {
   // True while a state received from another tab is applied, so it is not
   // broadcast back (no echo loop).
   let applyingRemote = false;
+  // True from the start-up request until this tab has a state shared with
+  // the others: the first reply, any state message or a local change.
+  let awaitingInitialState = false;
 
-  const broadcast = (state: TState, errorMessage: string) => {
+  const post = (message: unknown, errorMessage: string) => {
     if (!broadcastChannel) return;
     try {
-      broadcastChannel.postMessage(toMessage(state));
+      broadcastChannel.postMessage(message);
     } catch (error) {
       console.error(errorMessage, error);
+    }
+  };
+
+  const applyRemote = (target: Store<TState>, state: unknown) => {
+    applyingRemote = true;
+    try {
+      target.setState(state as any);
+    } catch (error) {
+      console.error('Error applying sync state:', error);
+    } finally {
+      applyingRemote = false;
     }
   };
 
@@ -103,30 +119,44 @@ export function sync<TState>(options: SyncOptions = {}): Plugin<TState> {
 
       // Listen for messages from other tabs
       broadcastChannel.onmessage = (event: MessageEvent) => {
-        if (!currentStore) return;
-        applyingRemote = true;
-        try {
-          // Apply the remote state update
-          currentStore.setState(event.data as any);
-        } catch (error) {
-          console.error('Error applying sync state:', error);
-        } finally {
-          applyingRemote = false;
+        const target = currentStore;
+        if (!target) return;
+        const data = event.data;
+        const control = controlMessage(data);
+        if (control === 'request') {
+          // A newly opened tab asks for the current state
+          post({ [SYNC_MESSAGE]: 'reply', state: toMessage(target.getState()) }, 'Error broadcasting state:');
+          return;
         }
+        if (control === 'reply') {
+          // Only a tab that is still starting up takes a reply; once it has
+          // changed or received a state the reply would be stale.
+          if (awaitingInitialState) {
+            awaitingInitialState = false;
+            applyRemote(target, (data as { state: unknown }).state);
+          }
+          return;
+        }
+        // A state change from another tab (or triggerSync)
+        awaitingInitialState = false;
+        applyRemote(target, data);
       };
 
       // Broadcast local changes to the other tabs
       unsubscribe = store.subscribe((state) => {
         if (!applyingRemote) {
-          broadcast(state, 'Error broadcasting state:');
+          awaitingInitialState = false;
+          post(toMessage(state), 'Error broadcasting state:');
         }
       });
     },
 
     onInit() {
-      // Broadcast initial state to other tabs
-      if (currentStore) {
-        broadcast(currentStore.getState(), 'Error broadcasting initial state:');
+      // A new tab does not broadcast its initial state (that would overwrite
+      // the other tabs); it asks the open tabs for theirs instead.
+      if (currentStore && broadcastChannel) {
+        awaitingInitialState = true;
+        post({ [SYNC_MESSAGE]: 'request' }, 'Error requesting state:');
       }
     },
 
@@ -144,6 +174,15 @@ export function sync<TState>(options: SyncOptions = {}): Plugin<TState> {
       currentStore = null;
     },
   };
+}
+
+/** Key that marks the plugin's own control messages (state request/reply). */
+const SYNC_MESSAGE = '__oxogStateSync';
+
+function controlMessage(data: unknown): 'request' | 'reply' | null {
+  if (data === null || typeof data !== 'object') return null;
+  const kind = (data as Record<string, unknown>)[SYNC_MESSAGE];
+  return kind === 'request' || kind === 'reply' ? kind : null;
 }
 
 /**

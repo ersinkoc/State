@@ -21,13 +21,14 @@ const settingsSlice = createSlice('settings', (set, get) => ({
 }));
 
 // Combine slices into one store. State keys share one flat object;
-// actions become methods of the store.
+// actions become methods of the store and are on the state too.
 export const store = combineSlices(userSlice, settingsSlice);
 
 store.login('John', 'john@example.com');
 store.toggleTheme();
-console.log(store.getState());
-// { name: 'John', email: 'john@example.com', isLoggedIn: true, theme: 'dark', notifications: true }`;
+const { name, theme } = store.getState();
+console.log(name, theme); // 'John' 'dark'
+store.getState().logout(); // same as store.logout()`;
 
 const accessingSlicesCode = `import { useStore } from '@oxog/state';
 import { store } from './store';
@@ -37,7 +38,7 @@ function UserProfile() {
   const name = useStore(store, (s) => s.name);
   const isLoggedIn = useStore(store, (s) => s.isLoggedIn);
 
-  // Slice actions are methods of the store (they are not part of getState())
+  // Slice actions are methods of the store (and on getState())
   if (!isLoggedIn) {
     return <button onClick={() => store.login('John', 'john@example.com')}>Login</button>;
   }
@@ -181,7 +182,7 @@ export function Slices() {
           <h2 className="text-2xl font-semibold mb-4">Best Practices</h2>
           <ul className="list-disc list-inside text-muted-foreground space-y-2">
             <li><strong>One slice per domain</strong>: Keep related state together</li>
-            <li><strong>Call actions on the store</strong>: <code>store.login()</code>; slice actions are not part of <code>getState()</code></li>
+            <li><strong>Call actions on the store</strong>: <code>store.login()</code> (they are also on the state: <code>useStore(store, (s) =&gt; s.login)</code>)</li>
             <li><strong>Use computed for derived values</strong>: Avoid duplicating state</li>
             <li><strong>Keep slices focused</strong>: Small, single-purpose slices are easier to test</li>
           </ul>

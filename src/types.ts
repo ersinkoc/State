@@ -400,6 +400,10 @@ export enum StoreErrorCode {
   INVALID_STATE_UPDATE = 'INVALID_STATE_UPDATE',
   /** Action threw an error */
   ACTION_ERROR = 'ACTION_ERROR',
+  /** `use()` was given an object without name, version or install function */
+  INVALID_PLUGIN = 'INVALID_PLUGIN',
+  /** A plugin's install function threw (the original error is `cause`) */
+  PLUGIN_INSTALL_FAILED = 'PLUGIN_INSTALL_FAILED',
 }
 
 /**
@@ -408,9 +412,10 @@ export enum StoreErrorCode {
 export class StoreError extends Error {
   constructor(
     public code: StoreErrorCode,
-    message: string
+    message: string,
+    options?: { cause?: unknown }
   ) {
-    super(message);
+    super(message, options);
     this.name = 'StoreError';
   }
 }

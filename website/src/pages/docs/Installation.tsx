@@ -21,8 +21,11 @@ import { createStore, useStore } from '@oxog/state';
 // CommonJS
 // const { createStore, useStore } = require('@oxog/state');
 
+// Without React (Node.js, Vue, Svelte, plain DOM): same API, no hooks
+// import { createStore } from '@oxog/state/vanilla';
+
 // Browser (CDN build, global OxogState):
-// <script src="https://unpkg.com/@oxog/state@1.3.0/dist/iife/index.global.js"></script>
+// <script src="https://unpkg.com/@oxog/state@1.3.1/dist/iife/index.global.js"></script>
 // const { createStore } = window.OxogState;`;
 
 export function Installation() {
@@ -46,10 +49,10 @@ export function Installation() {
           <h2 className="text-2xl font-semibold mb-4">Peer Dependencies</h2>
           <p className="mb-4 text-muted-foreground">
             The React hooks need React 18 or newer (<code>react</code> is an optional peer dependency).
-            Note: in v1.3.0 the main entry imports <code>react</code> even if you only use the
-            store API, so <code>react</code> must be installed (or resolvable by your bundler) for
-            the ESM and CommonJS builds. The CDN build works without React; load React's UMD build
-            first to use the hooks there.
+            The main entry <code>@oxog/state</code> exports the hooks and therefore imports{' '}
+            <code>react</code>. Without React, import from <code>@oxog/state/vanilla</code> (since
+            v1.3.1): the same API without the hooks, and it never imports <code>react</code>. The CDN
+            build works without React; load React's UMD build first to use the hooks there.
           </p>
           <CodeBlock code={peerDepsCode} language="bash" filename="terminal" />
 

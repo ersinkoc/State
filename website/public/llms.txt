@@ -1,6 +1,6 @@
 # @oxog/state
 
-> Zero-dependency reactive state management: a plain JavaScript store API with React hooks, plugins, slices, computed values and store federation. Version 1.3.0.
+> Zero-dependency reactive state management: a plain JavaScript store API with React hooks, plugins, slices, computed values and store federation. Version 1.3.1.
 
 ## Install
 
@@ -8,7 +8,11 @@
 npm install @oxog/state
 ```
 
-The main entry also exports the React hooks and imports `react`, so `react` (>= 18) must be installed for the ESM/CommonJS builds. The CDN build (`dist/iife/index.global.js`, global `OxogState`) works without React.
+The main entry `@oxog/state` also exports the React hooks and imports `react` (>= 18). Without React, import from `@oxog/state/vanilla`: the same API without the hooks, and it never imports `react`. The CDN build (`dist/iife/index.global.js`, global `OxogState`) works without React too.
+
+```typescript
+import { createStore, persist } from '@oxog/state/vanilla'; // Node.js, Vue, Svelte, plain DOM
+```
 
 ## Basic Usage
 
@@ -66,10 +70,10 @@ A function in the initial state without the `$` prefix is plain data, not an act
 - `createFederation({ a: storeA, b: storeB })`, `createFederatedSelector`, `createFederatedComputed`, `waitForFederated`
 
 ### Plugins
-- `persist({ key, storage?, whitelist?, blacklist?, partialize?, version?, migrate?, writeDebounce?, ... })`
+- `persist({ key, storage?, whitelist?, blacklist?, partialize?, version?, migrate?, writeDebounce?, ... })` - A pending debounced write is saved on `destroy()`
 - `devtools({ name?, enabled?, maxAge? })` - Redux DevTools
 - `history({ limit?, keys? })` - Undo/redo (`hasHistory(store)` narrows the type)
-- `sync({ channel? })` - Cross-tab sync with BroadcastChannel
+- `sync({ channel? })` - Cross-tab sync with BroadcastChannel; a newly opened tab takes the state of the open tabs
 - `immer()` / `produce(base, recipe)` - Mutable-style updates
 - `selector({ selectors })` - Keep derived keys in the state
 - `logger(options?)`, `effects({ effects })`, `validate({ schema })`
@@ -170,7 +174,7 @@ const userSlice = createSlice('user', (set) => ({
 }));
 
 const store = combineSlices(userSlice);
-store.login('Ada'); // slice actions are store methods, not part of getState()
+store.login('Ada'); // slice actions are store methods and on the state: store.getState().login('Ada')
 ```
 
 ## TypeScript
@@ -194,8 +198,12 @@ store.setUser({ name: 'Ada' });
 
 ## Errors
 
-- Using a destroyed store throws `Error('Cannot use destroyed store')`.
-- Registering a plugin name twice on one store throws `Plugin '<name>' is already registered`.
+Store and plugin errors are `StoreError` (a subclass of `Error`) with a `code` from `StoreErrorCode`:
+
+- Using a destroyed store: `STORE_DESTROYED` (`'Cannot use destroyed store'`).
+- Registering a plugin name twice on one store: `PLUGIN_EXISTS` (`Plugin '<name>' is already registered`).
+- A plugin listed in `dependencies` is not registered: `PLUGIN_DEPENDENCY_MISSING`.
+- `use()` with an object that is not a plugin: `INVALID_PLUGIN`; a plugin's `install` throws: `PLUGIN_INSTALL_FAILED` (original error in `cause`).
 - A listener that throws is reported with `console.error` (and plugin `onError`) and does not stop other listeners.
 
 ## Links

@@ -2,7 +2,7 @@
 // installs it into a scratch project, imports every export with ESM and
 // CommonJS, and type-checks both resolutions with `moduleResolution: NodeNext`.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +57,22 @@ try {
     copyFileSync(join(smokeDir, name), join(project, name));
     run(process.execPath, [name], project);
   }
+  // `@oxog/state/vanilla` must work without the optional `react` peer:
+  // install the archive alone and load the entry with ESM, CommonJS and a bundler.
+  const bare = join(project, 'without-react');
+  mkdirSync(bare);
+  writeFileSync(join(bare, 'package.json'), '{"private":true}');
+  run(npm, ['install', '--prefer-offline', '--ignore-scripts', '--no-audit', '--no-fund', '--no-package-lock', '--legacy-peer-deps', join(project, archive)], bare);
+  if (existsSync(join(bare, 'node_modules/react'))) throw new Error('react was installed; the no-react check would prove nothing');
+  const vanillaUse = `s = m.createStore({ n: 0 }, { inc: (state) => ({ n: state.n + 1 }) }); s.getState().inc(); if (s.getState().n !== 1 || 'useStore' in m) throw new Error('vanilla entry broken');`;
+  writeFileSync(join(bare, 'vanilla.mjs'), `import * as m from '${manifest.name}/vanilla';\nlet s; ${vanillaUse}\nconsole.log('vanilla ESM without react ok');\n`);
+  writeFileSync(join(bare, 'vanilla.cjs'), `const m = require('${manifest.name}/vanilla');\nlet s; ${vanillaUse}\nconsole.log('vanilla CJS without react ok');\n`);
+  run(process.execPath, ['vanilla.mjs'], bare);
+  run(process.execPath, ['vanilla.cjs'], bare);
+  const { build } = await import('esbuild');
+  await build({ absWorkingDir: bare, entryPoints: ['vanilla.mjs'], bundle: true, platform: 'browser', format: 'esm', write: false, logLevel: 'warning' });
+  console.log('vanilla bundle without react ok');
+
   console.log(`Package ${manifest.name}@${manifest.version} verified (${specifiers.length} entry points, ${smokeTests.length} smoke tests)`);
 } finally {
   rmSync(project, { recursive: true, force: true });

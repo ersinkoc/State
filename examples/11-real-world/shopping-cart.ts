@@ -23,6 +23,10 @@ interface CartState {
   items: CartItem[];
   coupon: string | null;
   discount: number;
+  // Computed by the selector plugin from the fields above
+  subtotal: number;
+  total: number;
+  itemCount: number;
 }
 
 // Create cart store with computed values
@@ -30,6 +34,9 @@ const cartStore = createStore<CartState>({
   items: [],
   coupon: null,
   discount: 0,
+  subtotal: 0,
+  total: 0,
+  itemCount: 0,
 })
   .use(
     selector({
@@ -40,10 +47,7 @@ const cartStore = createStore<CartState>({
 
         // Computed: total after discount
         total: (state) => {
-          const subtotal = state.items.reduce(
-            (sum, item) => sum + item.price * item.quantity,
-            0
-          );
+          const subtotal = state.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
           return subtotal * (1 - state.discount / 100);
         },
 

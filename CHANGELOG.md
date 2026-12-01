@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-01
+
+### Added
+
+- `@oxog/state/vanilla` entry point: the same API as `@oxog/state` without the
+  React hooks. It never imports `react`, so it works in projects without React
+  (Node.js, Vue, Svelte, plain DOM) with ESM, CommonJS and bundlers. The main
+  entry is unchanged and still exports the hooks.
+
+### Fixed
+
+- The package could not be loaded without React although `react` is an
+  optional peer dependency: `@oxog/state` imports `react` for the hooks. Use
+  `@oxog/state/vanilla` when React is not installed.
+- sync: a newly opened tab broadcast its initial state and overwrote the state
+  of every open tab (data loss). A new tab now asks the open tabs for their
+  state and takes the first reply instead; a tab that changes its state before
+  the reply arrives keeps its change.
+- `combineSlices` / `extendStore`: slice actions were only methods of the store
+  although the types put them on the state. They are now on the state as well
+  (`store.getState().increment()`, `useStore(store, (s) => s.increment)`), as
+  for `createStore` actions, also after `reset()`.
+- persist: a write still pending under `writeDebounce` when the store was
+  destroyed was dropped; it is now saved on `destroy()`.
+- `StoreError` and `StoreErrorCode` were exported but never thrown. Using a
+  destroyed store (`STORE_DESTROYED`), a duplicate plugin (`PLUGIN_EXISTS`), a
+  missing plugin dependency (`PLUGIN_DEPENDENCY_MISSING`), an invalid plugin
+  (`INVALID_PLUGIN`, new) and a plugin whose `install` throws
+  (`PLUGIN_INSTALL_FAILED`, new; original error in `cause`) now throw a
+  `StoreError`. It is still an `Error` with the same message.
+- Examples in `examples/` and `llms.txt` that did not compile or did not match
+  the API were corrected; `npm run typecheck` now type-checks the examples.
+
 ## [1.3.0] - 2026-11-30
 
 ### Fixed

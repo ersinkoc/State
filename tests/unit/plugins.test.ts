@@ -877,8 +877,8 @@ describe('persist plugin - coverage tests', () => {
     // Advance timer past debounce delay
     vi.advanceTimersByTime(150);
 
-    // setItem should not have been called because store was destroyed
-    expect(setItemSpy).not.toHaveBeenCalled();
+    // The pending write is flushed on destroy (not dropped) and runs once
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
 
     vi.useRealTimers();
   });
@@ -1657,7 +1657,7 @@ describe('sync plugin - additional coverage tests', () => {
     consoleWarnSpy.mockRestore();
   });
 
-  it('should broadcast initial state in onInit', () => {
+  it('should request the state of other tabs in onInit', () => {
     let postedMessages: any[] = [];
 
     const mockChannel = {
@@ -1675,9 +1675,9 @@ describe('sync plugin - additional coverage tests', () => {
     const initialState = { count: 5 };
     createStore(initialState).use(sync({ channel: 'test-channel' }));
 
-    // onInit should broadcast the initial state
+    // onInit asks the other tabs for their state (it does not broadcast its own)
     expect(postedMessages.length).toBeGreaterThan(0);
-    expect(postedMessages[0]).toEqual(initialState);
+    expect(postedMessages[0]).toEqual({ __oxogStateSync: 'request' });
   });
 });
 
@@ -2254,7 +2254,7 @@ describe('sync plugin - final coverage tests', () => {
 
     // Verify error was logged
     expect(consoleErrorSpy).toHaveBeenCalledWith(
-      'Error broadcasting initial state:',
+      'Error requesting state:',
       expect.any(Error)
     );
 
@@ -2308,7 +2308,7 @@ describe('sync plugin - final coverage tests', () => {
 
 describe('sync plugin - edge case coverage tests', () => {
   // Test lines 113-120: onInit is called and broadcasts initial state
-  it('should broadcast initial state during onInit', async () => {
+  it('should request the state of other tabs during onInit', async () => {
     let postedMessages: any[] = [];
     const mockChannel = {
       name: 'test-channel',
@@ -2645,7 +2645,7 @@ describe('sync plugin - final line coverage tests', () => {
 
     // Error should be logged (from onInit error handling)
     expect(consoleErrorSpy).toHaveBeenCalledWith(
-      'Error broadcasting initial state:',
+      'Error requesting state:',
       expect.any(Error)
     );
 
@@ -2653,7 +2653,7 @@ describe('sync plugin - final line coverage tests', () => {
   });
 
   // Test lines 107-112: verify broadcast happens during onInit
-  it('should broadcast initial state during onInit', async () => {
+  it('should request the state of other tabs during onInit', async () => {
     let postedMessages: any[] = [];
     const mockChannel = {
       name: 'test-channel',
@@ -2673,9 +2673,9 @@ describe('sync plugin - final line coverage tests', () => {
     // Wait for onInit to complete
     await new Promise(resolve => setTimeout(resolve, 10));
 
-    // Should have broadcast the initial state during onInit
+    // Should have requested the other tabs' state during onInit
     expect(postedMessages.length).toBeGreaterThan(0);
-    expect(postedMessages[0]).toEqual(initialState);
+    expect(postedMessages[0]).toEqual({ __oxogStateSync: 'request' });
   });
 });
 

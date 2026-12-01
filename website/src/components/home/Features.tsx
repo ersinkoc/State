@@ -63,7 +63,7 @@ const features = [
   {
     icon: Feather,
     title: 'Tiny Bundle',
-    description: 'About 2.9 KB minified + gzipped for createStore when tree-shaken (measured with esbuild).',
+    description: 'About 3 KB minified + gzipped for createStore when tree-shaken (measured with esbuild).',
     cardClass: 'feature-card-2',
     iconClass: 'icon-fuchsia',
     borderColor: 'border-fuchsia-500/20 hover:border-fuchsia-500/40',

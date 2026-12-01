@@ -149,6 +149,7 @@ function subscribe<TSelected>(
               <li>A listener that throws is reported (<code>console.error</code> and plugin <code>onError</code>) and does not stop the other listeners.</li>
               <li>A <code>setState</code> called from inside a listener is delivered after the current notification pass.</li>
               <li>A listener added during a notification is first called for the next change.</li>
+              <li>Using a destroyed store throws a <code>StoreError</code> with <code>code === StoreErrorCode.STORE_DESTROYED</code> (plugin registration errors are <code>StoreError</code>s too).</li>
             </ul>
           </div>
         </section>

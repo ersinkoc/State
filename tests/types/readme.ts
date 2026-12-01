@@ -118,6 +118,7 @@ export function slices() {
   const store = combineSlices(userSlice, cartSlice);
   store.login('John', 'john@example.com');
   store.addItem('book');
+  store.getState().logout();
   const name: string = store.getState().name;
   resetSlices(store, 'cart');
   return name;

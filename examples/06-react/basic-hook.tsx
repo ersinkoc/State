@@ -10,11 +10,13 @@
 import { createStore, useStore } from '@oxog/state';
 
 // Create a store
-const counterStore = createStore({
-  count: 0,
-  $increment: (state) => ({ count: state.count + 1 }),
-  $decrement: (state) => ({ count: state.count - 1 }),
-});
+const counterStore = createStore(
+  { count: 0 },
+  {
+    increment: (state) => ({ count: state.count + 1 }),
+    decrement: (state) => ({ count: state.count - 1 }),
+  }
+);
 
 function Counter() {
   // Select specific state

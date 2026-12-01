@@ -7,14 +7,17 @@
  * - Multiple subscriptions
  */
 
-import { createStore } from '@oxog/state';
+// No React needed: '@oxog/state/vanilla' never imports react
+import { createStore } from '@oxog/state/vanilla';
 
-// Create a store
-const store = createStore({
-  count: 0,
-  $increment: (s) => ({ count: s.count + 1 }),
-  $decrement: (s) => ({ count: s.count - 1 }),
-});
+// Create a store (actions as the second argument get a typed state)
+const store = createStore(
+  { count: 0 },
+  {
+    increment: (s) => ({ count: s.count + 1 }),
+    decrement: (s) => ({ count: s.count - 1 }),
+  }
+);
 
 // Get DOM elements
 const countElement = document.getElementById('count')!;

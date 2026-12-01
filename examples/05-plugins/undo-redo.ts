@@ -7,13 +7,16 @@
  * - Checking if undo/redo available
  */
 
-import { createStore, history } from '@oxog/state';
+import { createStore, history, hasHistory } from '@oxog/state';
 
 // Create store with history
 const store = createStore({
   count: 0,
   text: '',
 }).use(history({ limit: 20 }));
+
+// history() adds undo/redo at runtime; hasHistory() narrows the store type
+if (!hasHistory(store)) throw new Error('history plugin not installed');
 
 // Make some changes
 store.setState({ count: 1 });

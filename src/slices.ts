@@ -23,6 +23,23 @@ function registerSlice(store: object, name: string, data: Record<string, unknown
 }
 
 /**
+ * Put a slice action on the state (`getState().name()`), as createStore does
+ * for its actions. Stores from createStore keep it across `reset()`; other
+ * Store implementations get it through setState.
+ */
+function exposeAction(store: object, name: string, action: (...args: any[]) => unknown): void {
+  const target = store as {
+    exposeAction?: (name: string, fn: (...args: any[]) => unknown) => void;
+    setState: (partial: Record<string, unknown>) => void;
+  };
+  if (typeof target.exposeAction === 'function') {
+    target.exposeAction(name, action);
+  } else if (name !== '__proto__') {
+    target.setState({ [name]: action });
+  }
+}
+
+/**
  * SetSlice function type for updating slice state.
  */
 export type SetSlice<TState> = (
@@ -225,10 +242,11 @@ export function combineSlices<TSlices extends SliceDefinition<any, any>[]>(
     registerSlice(tempStore, name, data);
   }
 
-  // Add actions to the store
+  // Add actions to the store and to its state (as createStore does)
   const store = tempStore as any;
   for (const [name, action] of Object.entries(actions)) {
     store[name] = action;
+    exposeAction(store, name, action as (...args: any[]) => unknown);
   }
 
   return store;
@@ -340,6 +358,8 @@ export function extendStore<TState, TSlices extends SliceDefinition<TState & any
     for (const [key, value] of Object.entries(sliceResult)) {
       if (typeof value === 'function') {
         actions[key] = value;
+        // On the state as well, as createStore does for its actions
+        exposeAction(store, key, value as (...args: any[]) => unknown);
       } else {
         // Merge initial state
         store.setState({ [key]: value } as any);

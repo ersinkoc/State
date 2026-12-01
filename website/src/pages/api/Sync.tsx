@@ -73,7 +73,7 @@ export function Sync() {
           <ul className="list-disc list-inside text-muted-foreground space-y-2 mb-4">
             <li>After every local change the whole state is posted to the channel. Action functions are left out of the message.</li>
             <li>A tab that receives a message applies it with <code>setState</code> (a shallow merge) and does not broadcast it back.</li>
-            <li>When the plugin is installed, the store broadcasts its current state once. A newly opened tab therefore overwrites the other tabs with its initial state; combine with <code>persist</code> if tabs should start from the saved state.</li>
+            <li>A newly opened tab does not broadcast its initial state: it asks the open tabs for their state and applies the first reply, unless it has already changed its state or received a change. Without other tabs it keeps its initial state (combine with <code>persist</code> to start from the saved state).</li>
             <li>There is no partial sync, debouncing or conflict resolution: the last message a tab receives wins.</li>
             <li><code>destroy()</code> closes the channel.</li>
           </ul>

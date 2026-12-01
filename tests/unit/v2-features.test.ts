@@ -327,7 +327,9 @@ describe('Slices pattern', () => {
 
     const store = combineSlices(counterSlice, userSlice);
 
-    expect(store.getState()).toEqual({ count: 0, name: 'Guest' });
+    expect(store.getState()).toMatchObject({ count: 0, name: 'Guest' });
+    // slice actions are on the state too (since 1.3.1)
+    expect(typeof store.getState().increment).toBe('function');
 
     (store as any).increment();
     expect(store.getState().count).toBe(1);

@@ -171,7 +171,8 @@ export function CreateSlice() {
           <p className="text-muted-foreground mb-4">
             Returns a <code>SliceDefinition</code> (<code>{'{ name, creator }'}</code>). Pass it to{' '}
             <code>combineSlices</code> or <code>extendStore</code>. Slice actions are methods of the
-            store (<code>store.login()</code>); they are not part of <code>getState()</code>.
+            store (<code>store.login()</code>) and, since v1.3.1, also part of the state
+            (<code>store.getState().login()</code>), like the actions of <code>createStore</code>.
           </p>
         </div>
 

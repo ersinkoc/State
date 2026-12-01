@@ -31,6 +31,15 @@ yarn add @oxog/state
 pnpm add @oxog/state
 ```
 
+The main entry `@oxog/state` also exports the React hooks, so it imports
+`react` (>= 18). Without React (Node.js, Vue, Svelte, plain DOM) import from
+`@oxog/state/vanilla`: the same API without the hooks, and it never imports
+`react`.
+
+```typescript
+import { createStore, persist } from '@oxog/state/vanilla';
+```
+
 ## Quick Start
 
 ```tsx
@@ -129,6 +138,9 @@ Notes on subscriber semantics:
 - A listener added during a notification is first called for the next change.
 - `getState()` returns the live state object. Treat it as read-only: mutating
   it bypasses subscribers. Use `setState`, `merge` or the `immer` plugin.
+- Using a destroyed store, registering a plugin name twice or a missing plugin
+  dependency throws a `StoreError` (an `Error` with a `code` from
+  `StoreErrorCode`, e.g. `StoreErrorCode.STORE_DESTROYED`).
 
 ### React Hooks
 
@@ -263,6 +275,7 @@ const store = combineSlices(userSlice, cartSlice);
 store.login('John', 'john@example.com');
 store.addItem('book');
 store.getState().name; // 'John'
+store.getState().logout(); // slice actions are on the state too
 
 resetSlices(store, 'cart'); // resets only the cart slice
 ```
@@ -356,7 +369,8 @@ const store = createStore({ count: 0, temp: '' })
 Hydration ignores `__proto__` keys in stored data, corrupt stored data is
 reported through `onPersistError` (or `console.error`) instead of throwing,
 and write errors such as a full storage quota are reported the same way.
-Without `window` (SSR) the default storage does nothing.
+Without `window` (SSR) the default storage does nothing. With `writeDebounce`,
+a write that is still pending when the store is destroyed is saved right away.
 
 ### DevTools
 
@@ -393,8 +407,9 @@ if (hasHistory(store)) {
 ### Sync
 
 Synchronize state across browser tabs (BroadcastChannel). Every local change is
-sent to the other tabs; when the plugin is installed the current state is
-broadcast once. Action functions are not sent.
+sent to the other tabs. A newly opened tab does not broadcast its initial
+state; it asks the open tabs for theirs and takes the first reply (unless it
+has changed its state in the meantime). Action functions are not sent.
 
 ```typescript
 import { createStore, sync } from '@oxog/state';
