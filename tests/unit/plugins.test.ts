@@ -1113,7 +1113,7 @@ describe('sync plugin - coverage tests', () => {
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     // Mock BroadcastChannel to return our mock
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const store = createStore({ count: 0 }).use(
       sync({ channel: 'test-channel' })
@@ -1482,7 +1482,7 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     // Create a store that throws when setState is called
     const store = createStore({ count: 0 }).use(
@@ -1515,7 +1515,7 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const store = createStore({ count: 0 }).use(
       sync({ channel: 'test-channel' })
@@ -1547,7 +1547,7 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const store = createStore({ count: 0 }).use(
       sync({ channel: 'test-channel' })
@@ -1574,7 +1574,7 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -1597,7 +1597,7 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const store = createStore({ count: 0 }).use(
       sync({ channel: 'test-channel' })
@@ -1641,7 +1641,7 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn((name: string) => {
+    global.BroadcastChannel = vi.fn(function (name: string) {
       if (name === 'test') return mockChannel;
       throw new Error('Unknown channel');
     }) as any;
@@ -1670,7 +1670,7 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const initialState = { count: 5 };
     createStore(initialState).use(sync({ channel: 'test-channel' }));
@@ -2239,7 +2239,7 @@ describe('sync plugin - final coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     // Create store - onInit is called after install
     const store = createStore({ count: 0 }).use(
@@ -2274,7 +2274,7 @@ describe('sync plugin - final coverage tests', () => {
       onmessage: null as ((event: any) => void) | null,
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     // Create a custom plugin that wraps setState with an error-throwing version
     const errorPlugin = {
@@ -2320,7 +2320,7 @@ describe('sync plugin - edge case coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const initialState = { count: 0 };
     const store = createStore(initialState).use(
@@ -2351,7 +2351,7 @@ describe('sync plugin - edge case coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const store = createStore({ count: 42 }).use(
       sync({ channel: 'test-channel' })
@@ -2374,7 +2374,7 @@ describe('sync plugin - edge case coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const store = createStore({ count: 0 }).use(
       sync({ channel: 'test-channel' })
@@ -2636,7 +2636,7 @@ describe('sync plugin - final line coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
@@ -2665,7 +2665,7 @@ describe('sync plugin - final line coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(() => mockChannel) as any;
+    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
 
     const initialState = { count: 5 };
     createStore(initialState).use(sync({ channel: 'test-channel' }));
