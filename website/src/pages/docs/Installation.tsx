@@ -25,7 +25,7 @@ import { createStore, useStore } from '@oxog/state';
 // import { createStore } from '@oxog/state/vanilla';
 
 // Browser (CDN build, global OxogState):
-// <script src="https://unpkg.com/@oxog/state@1.3.1/dist/iife/index.global.js"></script>
+// <script src="https://unpkg.com/@oxog/state@1.3.2/dist/iife/index.global.js"></script>
 // const { createStore } = window.OxogState;`;
 
 export function Installation() {

@@ -104,6 +104,14 @@ class StoreImpl<TState> implements Store<TState> {
     if (update === null || update === undefined) {
       return;
     }
+    // A string or array would be spread into index keys ({ 0: 'x' }); a
+    // number or boolean would be dropped while still notifying subscribers.
+    if (typeof update !== 'object' || Array.isArray(update)) {
+      throw new StoreError(
+        StoreErrorCode.INVALID_STATE_UPDATE,
+        `setState expects an object or a function returning one, got ${Array.isArray(update) ? 'an array' : typeof update}`
+      );
+    }
     this.state = { ...this.state, ...withoutProtoKey(update) };
 
     this.notifyOrQueue(this.state, prevState);

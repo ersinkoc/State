@@ -396,9 +396,9 @@ export enum StoreErrorCode {
   PLUGIN_EXISTS = 'PLUGIN_EXISTS',
   /** Required plugin dependency not found */
   PLUGIN_DEPENDENCY_MISSING = 'PLUGIN_DEPENDENCY_MISSING',
-  /** Invalid state update argument */
+  /** `setState` got (or its updater returned) something other than an object, `null` or `undefined` */
   INVALID_STATE_UPDATE = 'INVALID_STATE_UPDATE',
-  /** Action threw an error */
+  /** Reserved; not thrown. An error thrown by an action reaches the caller unchanged. */
   ACTION_ERROR = 'ACTION_ERROR',
   /** `use()` was given an object without name, version or install function */
   INVALID_PLUGIN = 'INVALID_PLUGIN',

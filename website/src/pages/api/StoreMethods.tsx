@@ -117,6 +117,11 @@ export function StoreMethods() {
 
             <h3 className="text-xl font-semibold mb-2">Example</h3>
             <CodeBlock code={setStateCode} language="typescript" />
+
+            <ul className="list-disc list-inside text-muted-foreground space-y-2">
+              <li>An update (or updater result) of <code>null</code> or <code>undefined</code> changes nothing and notifies no one.</li>
+              <li>Any other non-object update (a string, array, number or boolean) throws a <code>StoreError</code> with <code>code === StoreErrorCode.INVALID_STATE_UPDATE</code> and leaves the state unchanged.</li>
+            </ul>
           </div>
         </section>
 

@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.2] - 2026-12-01
+
+### Fixed
+
+- `setState` with something other than an object (or an updater returning one)
+  corrupted or silently skipped the update: a string or array was spread into the
+  state as index keys (`setState('x')` → `{ 0: 'x', ... }`), and a number or
+  boolean was dropped while subscribers were still notified. Such updates now throw
+  a `StoreError` with code `StoreErrorCode.INVALID_STATE_UPDATE` (until now never
+  thrown) and leave the state alone. `null` / `undefined` remain a silent no-op.
+- The `StoreErrorCode.ACTION_ERROR` doc comment now says it is reserved and never
+  thrown: an error thrown by an action reaches the caller unchanged, as before.
+
 ## [1.3.1] - 2026-12-01
 
 ### Added
