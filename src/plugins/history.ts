@@ -85,7 +85,7 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         const newPresent = state;
 
         // Check if state actually changed (respect keys if provided)
-        let hasChanged = true;
+        let hasChanged: boolean;
         if (keys && keys.length > 0) {
           hasChanged = keys.some((key) => {
             return (previousPresent as any)[key] !== (newPresent as any)[key];
@@ -116,7 +116,7 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         // Update store state without triggering history recording
         isInternalUpdate = true;
         try {
-          store.setState(previous as any);
+          store.setState(previous);
           internalState = store.getState();
         } finally {
           isInternalUpdate = false;
@@ -134,7 +134,7 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         // Update store state without triggering history recording
         isInternalUpdate = true;
         try {
-          store.setState(next as any);
+          store.setState(next);
           internalState = store.getState();
         } finally {
           isInternalUpdate = false;

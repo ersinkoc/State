@@ -192,7 +192,7 @@ function controlMessage(data: unknown): 'request' | 'reply' | null {
 function toMessage<TState>(state: TState): unknown {
   if (state === null || typeof state !== 'object') return state;
   const data: Record<string, unknown> = {};
-  for (const key of Object.keys(state as object)) {
+  for (const key of Object.keys(state)) {
     const value = (state as Record<string, unknown>)[key];
     if (typeof value !== 'function') {
       data[key] = value;

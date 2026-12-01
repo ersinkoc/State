@@ -181,7 +181,7 @@ function validateState<T>(
 
     // ValidationResult
     if ('valid' in result && 'errors' in result) {
-      return result as ValidationResult;
+      return result;
     }
 
     // Array of errors
@@ -445,7 +445,7 @@ export function combineValidators<T>(
           allErrors.push({ path: [], message: 'Validation failed' });
         }
       } else if ('valid' in result && 'errors' in result) {
-        allErrors.push(...(result as ValidationResult).errors);
+        allErrors.push(...result.errors);
       } else if (Array.isArray(result)) {
         allErrors.push(...result);
       }

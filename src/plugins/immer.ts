@@ -259,7 +259,7 @@ export function immer<TState>(): Plugin<TState> {
           const current = store.getState();
           const next = produce(current, update);
           if (next === current) return;
-          originalSetState(next as any);
+          originalSetState(next);
         } else {
           originalSetState(update);
         }

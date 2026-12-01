@@ -102,8 +102,8 @@ function calculateDiff<T>(prevState: T, nextState: T): Record<string, { prev: an
   }
 
   const allKeys = new Set([
-    ...Object.keys(prevState as object),
-    ...Object.keys(nextState as object),
+    ...Object.keys(prevState),
+    ...Object.keys(nextState),
   ]);
 
   for (const key of allKeys) {

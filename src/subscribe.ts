@@ -279,7 +279,7 @@ export function subscribeToMany<TState, TSelectors extends Record<string, Select
   options: Omit<SubscribeOptions<TState, any>, 'equalityFn'> = {}
 ): () => void {
   const keys = Object.keys(selectors) as (keyof TSelectors)[];
-  let prevValues: { [K in keyof TSelectors]: ReturnType<TSelectors[K]> } = {} as any;
+  const prevValues: { [K in keyof TSelectors]: ReturnType<TSelectors[K]> } = {} as any;
 
   // Initialize prev values
   const state = store.getState();

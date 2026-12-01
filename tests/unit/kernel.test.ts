@@ -400,7 +400,7 @@ describe('Kernel - coverage tests', () => {
     expect(handler).toHaveBeenCalledTimes(1);
 
     // Destroy kernel
-    kernel.destroy();
+    void kernel.destroy();
 
     // Listeners should be cleared
     expect((kernel.eventBus as unknown as { listeners: Map<string, unknown> }).listeners.size).toBe(0);

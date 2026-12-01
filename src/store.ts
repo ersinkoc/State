@@ -99,7 +99,7 @@ class StoreImpl<TState> implements Store<TState> {
     this.checkNotDestroyed();
 
     const prevState = this.state;
-    const update = typeof partial === 'function' ? (partial as (state: TState) => Partial<TState>)(this.state) : partial;
+    const update = typeof partial === 'function' ? (partial)(this.state) : partial;
     // Nothing to apply (e.g. an action that returned nothing): no notification.
     if (update === null || update === undefined) {
       return;
@@ -349,7 +349,7 @@ class StoreImpl<TState> implements Store<TState> {
 function withoutProtoKey<T>(update: T): T {
   if (update !== null && typeof update === 'object' && Object.prototype.hasOwnProperty.call(update, '__proto__')) {
     const copy: Record<string, unknown> = {};
-    for (const key of Object.keys(update as object)) {
+    for (const key of Object.keys(update)) {
       if (key !== '__proto__') copy[key] = (update as Record<string, unknown>)[key];
     }
     return copy as T;

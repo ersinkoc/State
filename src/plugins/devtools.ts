@@ -149,7 +149,7 @@ export function devtools<TState>(options: DevtoolsOptions = {}): Plugin<TState> 
             // Time travel
             const target = parseState(message) ?? states[message.payload.index];
             if (target !== undefined) {
-              apply(() => store.setState(target as any));
+              apply(() => store.setState(target));
             }
             break;
           }
@@ -163,7 +163,7 @@ export function devtools<TState>(options: DevtoolsOptions = {}): Plugin<TState> 
             // Back to the last committed state
             const target = parseState(message) ?? states[0];
             if (target !== undefined) {
-              apply(() => store.setState(target as any));
+              apply(() => store.setState(target));
             }
             conn.init(store.getState());
             states = [store.getState()];

@@ -269,6 +269,7 @@ describe('validate plugin', () => {
     const inner = { inner: [{ path: 'a.b', message: 'bad', type: 'min', value: 1 }, { message: 'root' }] };
     const yupMany = {
       validateSync: () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- mimics Yup, which throws plain ValidationError-shaped objects
         throw inner;
       },
       validate: async () => ({}),
@@ -281,6 +282,7 @@ describe('validate plugin', () => {
 
     const yupOne = {
       validateSync: () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- mimics Yup, which throws plain ValidationError-shaped objects
         throw { path: 'email', message: 'email required', type: 'required' };
       },
       validate: async () => ({}),
@@ -292,6 +294,7 @@ describe('validate plugin', () => {
 
     const yupBare = {
       validateSync: () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- mimics Yup, which throws plain ValidationError-shaped objects
         throw {};
       },
       validate: async () => ({}),

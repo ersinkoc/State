@@ -230,10 +230,10 @@ export function persist<TState>(options: PersistOptions<TState>): Plugin<TState>
 
             // Check if it's versioned data
             if (data && typeof data === 'object' && 'state' in data && 'version' in data) {
-              parsed = (data as PersistedData<Partial<TState>>).state;
-              persistedVersion = (data as PersistedData<Partial<TState>>).version;
+              parsed = data.state;
+              persistedVersion = data.version;
             } else {
-              parsed = data as Partial<TState>;
+              parsed = data;
             }
           } catch {
             // Fallback to direct parse
@@ -247,14 +247,14 @@ export function persist<TState>(options: PersistOptions<TState>): Plugin<TState>
 
           // Run migration if needed
           if (migrate && persistedVersion < version) {
-            parsed = migrate(parsed, persistedVersion) as Partial<TState>;
+            parsed = migrate(parsed, persistedVersion);
           }
 
           // Merge with current state
           if (customMerge) {
             const currentState = store.getState();
             const mergedState = customMerge(parsed, currentState);
-            store.setState(mergedState as any);
+            store.setState(mergedState);
           } else {
             store.merge(parsed as any);
           }

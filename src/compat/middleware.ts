@@ -83,13 +83,13 @@ export function toMiddlewareApi<T>(store: Store<T>): MiddlewareStoreApi<T> {
         const currentState = store.getState();
         const newPartial = partial(currentState);
         if (replace) {
-          store.setState(newPartial as any);
+          store.setState(newPartial);
         } else {
           store.merge(newPartial as any);
         }
       } else {
         if (replace) {
-          store.setState(partial as any);
+          store.setState(partial);
         } else {
           store.merge(partial as any);
         }
@@ -207,13 +207,13 @@ export function createWithMiddleware<T extends object>(
     if (typeof partial === 'function') {
       const newPartial = partial(storeRef.getState());
       if (replace) {
-        storeRef.setState(newPartial as any);
+        storeRef.setState(newPartial);
       } else {
         storeRef.merge(newPartial as any);
       }
     } else {
       if (replace) {
-        storeRef.setState(partial as any);
+        storeRef.setState(partial);
       } else {
         storeRef.merge(partial as any);
       }
@@ -247,25 +247,25 @@ export function createWithMiddleware<T extends object>(
   const api: MiddlewareStoreApi<T> & { use: (plugin: Plugin<T>) => MiddlewareStoreApi<T> } = {
     setState: (partial, replace) => {
       if (typeof partial === 'function') {
-        const newPartial = partial(storeRef!.getState());
+        const newPartial = partial(storeRef.getState());
         if (replace) {
-          storeRef!.setState(newPartial as any);
+          storeRef.setState(newPartial);
         } else {
-          storeRef!.merge(newPartial as any);
+          storeRef.merge(newPartial as any);
         }
       } else {
         if (replace) {
-          storeRef!.setState(partial as any);
+          storeRef.setState(partial);
         } else {
-          storeRef!.merge(partial as any);
+          storeRef.merge(partial as any);
         }
       }
     },
-    getState: () => storeRef!.getState(),
-    subscribe: (listener) => storeRef!.subscribe(listener),
-    destroy: () => storeRef!.destroy(),
+    getState: () => storeRef.getState(),
+    subscribe: (listener) => storeRef.subscribe(listener),
+    destroy: () => storeRef.destroy(),
     use: (plugin) => {
-      storeRef!.use(plugin);
+      storeRef.use(plugin);
       return api;
     },
   };

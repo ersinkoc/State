@@ -213,7 +213,7 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
     transaction(fn: TransactionFn<Stores>) {
       if (isInTransaction) {
         // Nested transaction - just execute
-        fn(stores);
+        void fn(stores);
         return;
       }
 

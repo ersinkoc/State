@@ -221,12 +221,12 @@ export function combineSlices<TSlices extends SliceDefinition<any, any>[]>(
     const sliceResult = slice.creator(
       (partial) => {
         if (typeof partial === 'function') {
-          tempStore!.setState(partial);
+          tempStore.setState(partial);
         } else {
-          tempStore!.setState(partial);
+          tempStore.setState(partial);
         }
       },
-      () => tempStore!.getState(),
+      () => tempStore.getState(),
       tempStore
     );
 
@@ -334,6 +334,7 @@ export function createNamespacedSlice<TSlice extends Record<string, any>>(
  * );
  * ```
  */
+// eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- public signature kept from 1.x
 export function extendStore<TState, TSlices extends SliceDefinition<TState & any, any>[]>(
   store: Store<TState>,
   ...slices: TSlices

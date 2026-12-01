@@ -54,7 +54,7 @@ import { createStore as _createStore } from './store.js';
 export function useStore<TState, TSelected = TState>(
   store: Store<TState>,
   selector: Selector<TState, TSelected> = identity as any,
-  equalityFn: EqualityFn<TSelected> = shallowEqual as any
+  equalityFn: EqualityFn<TSelected> = shallowEqual
 ): TSelected {
   // Latest selector / equality function (inline functions are fine).
   const selectorRef = useRef(selector);

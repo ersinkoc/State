@@ -78,7 +78,7 @@ export function selector<TState>(options: SelectorOptions<TState>): Plugin<TStat
       const createSnapshot = (state: TState): TState => {
         if (state === null || typeof state !== 'object') return state;
         const cache = new Map<PropertyKey, unknown>();
-        return new Proxy(state as unknown as object, {
+        return new Proxy(state, {
           get(target, prop, receiver) {
             const selectorFn = Object.prototype.hasOwnProperty.call(selectors, prop)
               ? selectors[prop as keyof TState]
@@ -104,7 +104,7 @@ export function selector<TState>(options: SelectorOptions<TState>): Plugin<TStat
             }
             return descriptor;
           },
-        }) as TState;
+        });
       };
 
       // Override getState to return the computed snapshot

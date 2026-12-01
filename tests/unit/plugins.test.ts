@@ -1658,7 +1658,7 @@ describe('sync plugin - additional coverage tests', () => {
   });
 
   it('should request the state of other tabs in onInit', () => {
-    let postedMessages: any[] = [];
+    const postedMessages: any[] = [];
 
     const mockChannel = {
       name: 'test-channel',
@@ -2309,7 +2309,7 @@ describe('sync plugin - final coverage tests', () => {
 describe('sync plugin - edge case coverage tests', () => {
   // Test lines 113-120: onInit is called and broadcasts initial state
   it('should request the state of other tabs during onInit', async () => {
-    let postedMessages: any[] = [];
+    const postedMessages: any[] = [];
     const mockChannel = {
       name: 'test-channel',
       postMessage: vi.fn((msg: any) => {
@@ -2654,7 +2654,7 @@ describe('sync plugin - final line coverage tests', () => {
 
   // Test lines 107-112: verify broadcast happens during onInit
   it('should request the state of other tabs during onInit', async () => {
-    let postedMessages: any[] = [];
+    const postedMessages: any[] = [];
     const mockChannel = {
       name: 'test-channel',
       postMessage: vi.fn((msg: any) => {

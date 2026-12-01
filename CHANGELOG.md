@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- `typesVersions` maps `@oxog/state/vanilla` to `dist/vanilla.d.ts`, so TypeScript with
+  `moduleResolution: "node"` (node10) finds its types too.
+
+### Internal
+
+- Tooling: adopted oxog-standard (ESLint 10 with typescript-eslint recommended-type-checked
+  on the shared base config, shared tsconfig base, managed CI for Node 18 to 26 and Trusted
+  Publishing release workflow, packed-archive checks with publint and Are The Types Wrong).
+  The 1.x lint policy that allows `any` at the generic state boundaries is kept, together
+  with the type-checked `no-unsafe-*` rules that follow from it.
+- Lint fixes are type-level (redundant assertions removed); emitted code differs only by
+  `void` on two intentionally unawaited calls and one dead initial value. Type declarations
+  are unchanged.
+
 ## [1.3.2] - 2026-12-01
 
 ### Fixed

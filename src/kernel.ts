@@ -139,6 +139,7 @@ export class Kernel {
     } catch (error) {
       throw new StoreError(
         StoreErrorCode.PLUGIN_INSTALL_FAILED,
+        // eslint-disable-next-line @typescript-eslint/restrict-template-expressions -- message format kept from 1.x (the error's string form)
         `Failed to install plugin '${plugin.name}': ${error}`,
         { cause: error }
       );
@@ -148,7 +149,7 @@ export class Kernel {
 
     // If not in init phase and plugin has onInit, call it
     if (!this.initializing && plugin.onInit) {
-      this.runOnInit(plugin, store);
+      void this.runOnInit(plugin, store);
     }
   }
 
