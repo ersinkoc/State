@@ -38,7 +38,7 @@ export function Hero() {
             <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
               Lightweight, framework-agnostic state management with{' '}
               <span className="text-primary font-medium">micro-kernel architecture</span>.
-              Works with React, Vue, Svelte, or vanilla JavaScript.
+              Use it from plain JavaScript or with the included React hooks.
             </p>
           </div>
 
@@ -73,17 +73,17 @@ export function Hero() {
           {/* Trusted by badge */}
           <div className="flex items-center gap-2 pt-8 text-sm text-muted-foreground">
             <div className="flex -space-x-2">
-              {[280, 320, 200, 160].map((hue, i) => (
+              {[280, 160].map((hue, i) => (
                 <div
                   key={i}
                   className="w-8 h-8 rounded-full border-2 border-background flex items-center justify-center text-xs font-bold"
                   style={{ backgroundColor: `oklch(70% 0.2 ${hue})`, color: 'white' }}
                 >
-                  {['R', 'V', 'S', 'J'][i]}
+                  {['R', 'JS'][i]}
                 </div>
               ))}
             </div>
-            <span>Works with React, Vue, Svelte & Vanilla JS</span>
+            <span>Plain JavaScript store API, React hooks included</span>
           </div>
         </div>
       </div>

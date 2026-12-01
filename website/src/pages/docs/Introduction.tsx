@@ -5,21 +5,21 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 const exampleCode = `import { createStore, useStore } from '@oxog/state';
 
 // Create a store
-const store = createStore({
-  count: 0,
-  user: null,
-  increment: (state) => ({ count: state.count + 1 }),
-});
+const store = createStore(
+  { count: 0 },
+  { increment: (state) => ({ count: state.count + 1 }) }
+);
 
 // React
 function Counter() {
   const count = useStore(store, (s) => s.count);
   const increment = useStore(store, (s) => s.increment);
-  return <button onClick={increment}>{count}</button>;
+  return <button onClick={() => increment()}>{count}</button>;
 }
 
 // Vanilla JS
-store.subscribe((state) => console.log(state.count));`;
+store.subscribe((state) => console.log(state.count));
+store.increment(); // logs 1`;
 
 export function Introduction() {
   return (
@@ -65,7 +65,7 @@ export function Introduction() {
               <Code2 className="w-6 h-6 text-primary shrink-0 mt-1" />
               <div>
                 <h4 className="font-semibold mb-1">Framework Agnostic</h4>
-                <p className="text-sm text-muted-foreground">Works with React, Vue, Svelte, or vanilla JS.</p>
+                <p className="text-sm text-muted-foreground">Plain JavaScript store API; React hooks included.</p>
               </div>
             </div>
           </div>
@@ -75,15 +75,17 @@ export function Introduction() {
 
           <h3 className="text-xl font-semibold mb-4">Bundle Size</h3>
           <p className="text-muted-foreground mb-4">
-            The core library is less than 2KB gzipped. Even with all plugins included,
-            the total bundle size remains under 10KB gzipped.
+            Measured with esbuild (minified, tree-shaken, gzip -9, React external) for v1.3.0:
+            <code>createStore</code> alone is about 2.9 KB gzipped, <code>createStore</code> +{' '}
+            <code>useStore</code> + <code>batch</code> about 3.1 KB, and everything the package
+            exports about 12.3 KB.
           </p>
 
           <div className="flex items-center gap-4 p-4 bg-muted rounded-lg">
             <Package className="w-8 h-8 text-primary" />
             <div>
-              <div className="text-2xl font-bold">&lt; 2KB</div>
-              <div className="text-sm text-muted-foreground">Core gzipped</div>
+              <div className="text-2xl font-bold">~2.9 KB</div>
+              <div className="text-sm text-muted-foreground">createStore, minified + gzipped</div>
             </div>
           </div>
         </div>

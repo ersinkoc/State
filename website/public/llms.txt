@@ -1,6 +1,6 @@
 # @oxog/state
 
-> Zero-dependency reactive state management for any framework
+> Zero-dependency reactive state management: a plain JavaScript store API with React hooks, plugins, slices, computed values and store federation. Version 1.3.0.
 
 ## Install
 
@@ -8,53 +8,71 @@
 npm install @oxog/state
 ```
 
+The main entry also exports the React hooks and imports `react`, so `react` (>= 18) must be installed for the ESM/CommonJS builds. The CDN build (`dist/iife/index.global.js`, global `OxogState`) works without React.
+
 ## Basic Usage
 
-```typescript
+```tsx
 import { createStore, useStore } from '@oxog/state';
 
-// Create a store
-const store = createStore({
-  count: 0,
-  increment: (state) => ({ count: state.count + 1 }),
-  decrement: (state) => ({ count: state.count - 1 }),
-});
+// Actions: second argument, `$`-prefixed keys in the initial state, or .action()
+const store = createStore(
+  { count: 0 },
+  {
+    increment: (state) => ({ count: state.count + 1 }),
+    decrement: (state) => ({ count: state.count - 1 }),
+  }
+);
+// Actions are bound: store.increment() or store.getState().increment()
 
 // React
-const count = useStore(store, (s) => s.count);
-const increment = useStore(store, (s) => s.increment);
+function Counter() {
+  const count = useStore(store, (s) => s.count);
+  const increment = useStore(store, (s) => s.increment);
+  return <button onClick={() => increment()}>{count}</button>;
+}
 
 // Vanilla JS
 store.subscribe((state) => console.log(state.count));
 ```
 
+A function in the initial state without the `$` prefix is plain data, not an action.
+
 ## API Summary
 
 ### Core
-- `createStore(state, actions?)` - Create reactive store
-- `batch(fn)` - Batch multiple updates
+- `createStore(initialState, actions?)` - Create a store; returns the store with every action bound as a method
+- `batch(fn)` - Run updates with one notification per store
 
 ### Store Methods
-- `getState()` - Get current state
-- `setState(partial)` - Update state
-- `merge(partial)` - Deep merge state
-- `reset()` - Reset to initial
-- `subscribe(listener)` - Listen to changes
-- `use(plugin)` - Add plugin
-- `destroy()` - Cleanup
+- `getState()` - Current state (live object, treat as read-only)
+- `setState(partial | (state) => partial)` - Shallow merge
+- `merge(partial)` - Deep merge
+- `reset()` - Back to the initial state
+- `subscribe(listener)` / `subscribe(selector, listener, equalityFn?)` - Listen to changes; returns unsubscribe
+- `action(name, fn)` - Add an action
+- `use(plugin)` - Add a plugin (returns the store)
+- `destroy()` - Clean up the store and its plugins
 
 ### React
-- `useStore(store, selector?, equalityFn?)` - React hook
-- `useCreateStore(initialState)` - Create store in component
-- `useAction(store, actionName)` - Get action from store
+- `useStore(store, selector?, equalityFn?)` - Subscribe (shallow equality by default)
+- `useCreateStore(initialState)` - Store scoped to a component
+- `useAction(store, name)`, `useStoreActions(store, ...names)` - Stable action references
+- `useShallow(selector)`, `useStoreSelector(store, selectors)`, `useSetState(store)`, `useTransientSubscribe(store, selector, callback)`
+
+### Patterns
+- `createSlice(name, (set, get) => ({ ...state, ...actions }))`, `combineSlices(...slices)`, `createNamespacedSlice`, `extendStore`, `resetSlices`
+- `computed(store, selector, options?)`, `combineComputed([a, b], fn)`, `memoizeSelector`
+- `createFederation({ a: storeA, b: storeB })`, `createFederatedSelector`, `createFederatedComputed`, `waitForFederated`
 
 ### Plugins
-- `persist({ key, storage?, whitelist?, blacklist? })` - Persist to storage
-- `devtools({ name?, enabled? })` - Redux DevTools
-- `history({ limit? })` - Undo/redo
-- `sync({ channel? })` - Cross-tab sync
-- `immer()` - Mutable syntax for updates
-- `selector({ selectors })` - Computed values
+- `persist({ key, storage?, whitelist?, blacklist?, partialize?, version?, migrate?, writeDebounce?, ... })`
+- `devtools({ name?, enabled?, maxAge? })` - Redux DevTools
+- `history({ limit?, keys? })` - Undo/redo (`hasHistory(store)` narrows the type)
+- `sync({ channel? })` - Cross-tab sync with BroadcastChannel
+- `immer()` / `produce(base, recipe)` - Mutable-style updates
+- `selector({ selectors })` - Keep derived keys in the state
+- `logger(options?)`, `effects({ effects })`, `validate({ schema })`
 
 ## Common Patterns
 
@@ -63,58 +81,55 @@ store.subscribe((state) => console.log(state.count));
 ```typescript
 const store = createStore({
   count: 0,
-  increment: (s) => ({ count: s.count + 1 }),
-  decrement: (s) => ({ count: s.count - 1 }),
+  $increment: (s: { count: number }) => ({ count: s.count + 1 }),
+  $decrement: (s: { count: number }) => ({ count: s.count - 1 }),
 });
 
-store.increment(); // 1
-store.decrement(); // 0
+store.increment(); // count: 1
+store.decrement(); // count: 0
 ```
 
 ### Async Data
 
 ```typescript
 const store = createStore({
-  data: null,
+  data: null as unknown,
   loading: false,
-  error: null,
-  $fetch: async (state, url: string) => {
-    store.setState({ loading: true, error: null });
-    try {
-      const res = await fetch(url);
-      const data = await res.json();
-      return { data, loading: false };
-    } catch (error) {
-      return { error, loading: false };
-    }
-  },
+  error: null as unknown,
 });
 
-await store.fetch('/api/users');
+const api = store.action('fetch', async (_state, url: string) => {
+  store.setState({ loading: true, error: null });
+  try {
+    const res = await fetch(url);
+    return { data: await res.json(), loading: false };
+  } catch (error) {
+    return { error, loading: false };
+  }
+});
+
+await api.fetch('/api/users');
 ```
 
 ### Computed Values
 
 ```typescript
 const store = createStore({
-  items: [],
+  items: [] as { status: string }[],
   filter: 'all',
-}).use(selector({
-  filteredItems: (state) => {
-    if (state.filter === 'all') return state.items;
-    return state.items.filter((i: any) => i.status === state.filter);
-  },
-  itemCount: (state) => state.items.length,
-}));
+});
+
+const filteredItems = computed(store, (state) =>
+  state.filter === 'all' ? state.items : state.items.filter((i) => i.status === state.filter)
+);
+const itemCount = computed(store, (state) => state.items.length);
+
+filteredItems(); // read the value
 ```
 
 ### Persistence
 
 ```typescript
-const store = createStore({ count: 0 })
-  .use(persist({ key: 'app' }));
-
-// With whitelist
 const store = createStore({ count: 0, temp: '' })
   .use(persist({ key: 'app', whitelist: ['count'] }));
 ```
@@ -122,47 +137,40 @@ const store = createStore({ count: 0, temp: '' })
 ### History (Undo/Redo)
 
 ```typescript
-const store = createStore({ count: 0 })
-  .use(history({ limit: 50 }));
+const store = createStore({ count: 0 }).use(history({ limit: 50 }));
 
 store.setState({ count: 1 });
 store.setState({ count: 2 });
-store.undo(); // { count: 1 }
-store.redo(); // { count: 2 }
+if (hasHistory(store)) {
+  store.undo(); // count: 1
+  store.redo(); // count: 2
+}
 ```
 
-### Immer Plugin
+### Immer-style Updates
 
 ```typescript
 const store = createStore({
   users: [{ id: 1, name: 'John' }],
-}).use(immer());
-
-store.setState((draft) => {
-  draft.users[0].name = 'Jane'; // Mutate directly
 });
+
+store.setState(
+  produce(store.getState(), (draft) => {
+    draft.users[0]!.name = 'Jane'; // mutate the draft; the base state is not mutated
+  })
+);
 ```
 
-## React Example
+### Slices
 
-```tsx
-import { createStore, useStore } from '@oxog/state';
+```typescript
+const userSlice = createSlice('user', (set) => ({
+  name: '',
+  login: (name: string) => set({ name }),
+}));
 
-const store = createStore({
-  count: 0,
-  $increment: (s) => ({ count: s.count + 1 }),
-});
-
-function Counter() {
-  const count = useStore(store, (s) => s.count);
-  const increment = useStore(store, (s) => s.increment);
-
-  return (
-    <button onClick={increment}>
-      Count: {count}
-    </button>
-  );
-}
+const store = combineSlices(userSlice);
+store.login('Ada'); // slice actions are store methods, not part of getState()
 ```
 
 ## TypeScript
@@ -170,34 +178,28 @@ function Counter() {
 ```typescript
 interface State {
   count: number;
-  user: User | null;
+  user: { name: string } | null;
 }
 
-interface Actions {
-  increment: (state: State) => Partial<State>;
-  setUser: (state: State, user: User) => Partial<State>;
-}
+const initialState: State = { count: 0, user: null };
 
-const store = createStore<State, Actions>(
-  { count: 0, user: null },
-  {
-    increment: (s) => ({ count: s.count + 1 }),
-    setUser: (s, user) => ({ user }),
-  }
-);
+// Actions in the second argument get a typed `state` and typed bound methods
+const store = createStore(initialState, {
+  increment: (s) => ({ count: s.count + 1 }),
+  setUser: (_s, user: State['user']) => ({ user }),
+});
+
+store.setUser({ name: 'Ada' });
 ```
 
 ## Errors
 
-| Code | Meaning | Solution |
-|------|---------|----------|
-| `STORE_DESTROYED` | Store was destroyed | Create new store |
-| `PLUGIN_EXISTS` | Plugin already registered | Check plugin name |
-| `INVALID_STATE_UPDATE` | Invalid setState argument | Check argument type |
-| `PLUGIN_DEPENDENCY_MISSING` | Required plugin missing | Register dependency first |
+- Using a destroyed store throws `Error('Cannot use destroyed store')`.
+- Registering a plugin name twice on one store throws `Plugin '<name>' is already registered`.
+- A listener that throws is reported with `console.error` (and plugin `onError`) and does not stop other listeners.
 
 ## Links
 
 - Docs: https://state.oxog.dev
-- GitHub: https://github.com/ersinkoc/state
-- NPM: https://npmjs.com/package/@oxog/state
+- GitHub: https://github.com/ersinkoc/State
+- NPM: https://www.npmjs.com/package/@oxog/state

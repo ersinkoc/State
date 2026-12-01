@@ -3,13 +3,14 @@ import { Terminal, Sparkles } from 'lucide-react';
 
 const exampleCode = `import { createStore, useStore } from '@oxog/state';
 
-// Create a store with state and actions
-const store = createStore({
-  count: 0,
-  user: null,
-  increment: (state) => ({ count: state.count + 1 }),
-  decrement: (state) => ({ count: state.count - 1 }),
-});
+// Create a store: initial state + actions
+const store = createStore(
+  { count: 0 },
+  {
+    increment: (state) => ({ count: state.count + 1 }),
+    decrement: (state) => ({ count: state.count - 1 }),
+  }
+);
 
 // Use in React
 function Counter() {
@@ -20,8 +21,8 @@ function Counter() {
   return (
     <div>
       <span>{count}</span>
-      <button onClick={increment}>+</button>
-      <button onClick={decrement}>-</button>
+      <button onClick={() => increment()}>+</button>
+      <button onClick={() => decrement()}>-</button>
     </div>
   );
 }`;

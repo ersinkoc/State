@@ -4,7 +4,7 @@ const features = [
   {
     icon: Zap,
     title: 'Zero Dependencies',
-    description: 'No runtime dependencies means smaller bundle size and faster load times.',
+    description: 'No runtime dependencies. React is a peer dependency used by the hooks.',
     cardClass: 'feature-card-1',
     iconClass: 'icon-violet',
     borderColor: 'border-violet-500/20 hover:border-violet-500/40',
@@ -37,7 +37,7 @@ const features = [
   {
     icon: Calculator,
     title: 'Computed Values',
-    description: 'Derived state with automatic memoization and dependency tracking.',
+    description: 'Derived values that are recomputed only when the store state changes.',
     cardClass: 'feature-card-5',
     iconClass: 'icon-amber',
     borderColor: 'border-amber-500/20 hover:border-amber-500/40',
@@ -55,7 +55,7 @@ const features = [
   {
     icon: Code2,
     title: 'Framework Agnostic',
-    description: 'Works with React, Vue, Svelte, or vanilla JavaScript out of the box.',
+    description: 'The store is plain JavaScript (getState, setState, subscribe); React hooks are included.',
     cardClass: 'feature-card-1',
     iconClass: 'icon-violet',
     borderColor: 'border-violet-500/20 hover:border-violet-500/40',
@@ -63,7 +63,7 @@ const features = [
   {
     icon: Feather,
     title: 'Tiny Bundle',
-    description: 'Less than 3KB gzipped for the core functionality.',
+    description: 'About 2.9 KB minified + gzipped for createStore when tree-shaken (measured with esbuild).',
     cardClass: 'feature-card-2',
     iconClass: 'icon-fuchsia',
     borderColor: 'border-fuchsia-500/20 hover:border-fuchsia-500/40',

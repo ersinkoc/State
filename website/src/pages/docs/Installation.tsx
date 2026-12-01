@@ -4,22 +4,26 @@ import { CodeBlock } from '@/components/code/CodeBlock';
 import { InstallTabs } from '@/components/common/InstallTabs';
 
 const peerDepsCode = `# npm
-npm install react@^18
+npm install react
 
 # yarn
-yarn add react@^18
+yarn add react
 
 # pnpm
-pnpm add react@^18
+pnpm add react
 
 # bun
-bun add react@^18`;
+bun add react`;
 
 const importCode = `// ES Modules
 import { createStore, useStore } from '@oxog/state';
 
 // CommonJS
-const { createStore, useStore } = require('@oxog/state');`;
+// const { createStore, useStore } = require('@oxog/state');
+
+// Browser (CDN build, global OxogState):
+// <script src="https://unpkg.com/@oxog/state@1.3.0/dist/iife/index.global.js"></script>
+// const { createStore } = window.OxogState;`;
 
 export function Installation() {
   return (
@@ -41,7 +45,11 @@ export function Installation() {
 
           <h2 className="text-2xl font-semibold mb-4">Peer Dependencies</h2>
           <p className="mb-4 text-muted-foreground">
-            If you're using React, make sure you have React 18 or higher installed:
+            The React hooks need React 18 or newer (<code>react</code> is an optional peer dependency).
+            Note: in v1.3.0 the main entry imports <code>react</code> even if you only use the
+            store API, so <code>react</code> must be installed (or resolvable by your bundler) for
+            the ESM and CommonJS builds. The CDN build works without React; load React's UMD build
+            first to use the hooks there.
           </p>
           <CodeBlock code={peerDepsCode} language="bash" filename="terminal" />
 

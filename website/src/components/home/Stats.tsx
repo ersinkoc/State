@@ -3,9 +3,9 @@ import { Package, Shield, Code, Layers } from 'lucide-react';
 const stats = [
   {
     icon: Package,
-    value: '< 2KB',
+    value: '~2.9 KB',
     label: 'Gzipped',
-    description: 'Tiny core bundle size',
+    description: 'createStore, minified + tree-shaken',
     gradient: 'from-violet-500 to-purple-600',
     bgGradient: 'from-violet-500/10 to-purple-600/10',
   },
@@ -27,9 +27,9 @@ const stats = [
   },
   {
     icon: Layers,
-    value: 'React+',
-    label: 'Frameworks',
-    description: 'Vue, Svelte, Vanilla',
+    value: 'React',
+    label: 'Hooks',
+    description: 'Plus a plain JS store API',
     gradient: 'from-emerald-500 to-teal-600',
     bgGradient: 'from-emerald-500/10 to-teal-600/10',
   },

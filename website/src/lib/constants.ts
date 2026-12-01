@@ -1,7 +1,7 @@
 export const PACKAGE_NAME = '@oxog/state';
 export const GITHUB_REPO = 'ersinkoc/state';
 export const NPM_PACKAGE = '@oxog/state';
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 export const DESCRIPTION = 'Zero-dependency reactive state management for any framework - featuring slices, computed values, effects, validation, and middleware support';
 export const DOMAIN = 'state.oxog.dev';
 
@@ -100,22 +100,18 @@ export const EXAMPLES = [
     items: [
       { title: 'Counter', href: '/examples#counter' },
       { title: 'Todo List', href: '/examples#todo-list' },
-      { title: 'Form State', href: '/examples#form-state' },
     ],
   },
   {
     category: 'Intermediate',
     items: [
       { title: 'Data Fetching', href: '/examples#data-fetching' },
-      { title: 'Shopping Cart', href: '/examples#shopping-cart' },
-      { title: 'Auth State', href: '/examples#auth-state' },
     ],
   },
   {
     category: 'Advanced',
     items: [
       { title: 'Undo/Redo', href: '/examples#undo-redo' },
-      { title: 'Cross-Tab Sync', href: '/examples#cross-tab-sync' },
       { title: 'Vanilla JS', href: '/examples#vanilla-js' },
     ],
   },
