@@ -11,7 +11,7 @@ import {
 } from './batch-context.js';
 
 /**
- * Get the global batch context.
+ * Get the global batch context. Not exported from `@oxog/state`.
  *
  * @internal
  */
@@ -101,21 +101,13 @@ export function batch<T>(fn: () => T): T {
 /**
  * Create a store-bound batch function.
  *
+ * Not exported from `@oxog/state`; use {@link batch}, which batches every
+ * store updated inside it.
+ *
  * @param store - The store to batch
  * @returns A batch function bound to the store
  *
- * @example
- * ```typescript
- * import { createStore, createBatch } from '@oxog/state';
- *
- * const store = createStore({ count: 0 });
- * const batchStore = createBatch(store);
- *
- * batchStore(() => {
- *   store.setState({ count: 1 });
- *   store.setState({ count: 2 });
- * });
- * ```
+ * @internal
  */
 export function createBatch(store: Store<any>): <T>(fn: () => T) => T {
   return <T>(fn: () => T): T => {

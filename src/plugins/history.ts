@@ -72,15 +72,36 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         future: [],
       };
 
-      // With `keys`, undo/redo restore only the tracked keys: the snapshots
-      // hold stale values for the others, which must keep their current value.
-      const trackedPart = (snapshot: TState): Partial<TState> => {
-        if (!keys || keys.length === 0) return snapshot;
-        const part: Partial<TState> = {};
-        for (const key of keys) {
-          if (key in (snapshot as object)) part[key] = snapshot[key];
+      const hasOwn = (target: unknown, key: PropertyKey): boolean =>
+        Object.prototype.hasOwnProperty.call(target, key);
+
+      // Restore a snapshot exactly: keys added after it are removed. With `keys`,
+      // only the tracked keys are restored (or removed); the snapshots hold stale
+      // values for the others, which keep their current value. Actions (function
+      // values on the state) added later are kept.
+      const restore = (snapshot: TState): void => {
+        const replaceState = (store as { replaceState?: (next: TState) => void }).replaceState;
+        if (typeof replaceState !== 'function') {
+          // Store without replaceState: shallow-merge as before
+          store.setState(snapshot);
+          return;
         }
-        return part;
+        const current = store.getState() as Record<string, unknown>;
+        const source = snapshot as Record<string, unknown>;
+        let next: Record<string, unknown>;
+        if (keys && keys.length > 0) {
+          next = { ...current };
+          for (const key of keys as string[]) {
+            if (hasOwn(source, key)) next[key] = source[key];
+            else delete next[key];
+          }
+        } else {
+          next = { ...source };
+          for (const key of Object.keys(current)) {
+            if (!hasOwn(next, key) && typeof current[key] === 'function') next[key] = current[key];
+          }
+        }
+        replaceState.call(store, next as TState);
       };
 
       // Subscribe to state changes
@@ -127,7 +148,7 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         // Update store state without triggering history recording
         isInternalUpdate = true;
         try {
-          store.setState(trackedPart(previous));
+          restore(previous);
           internalState = store.getState();
         } finally {
           isInternalUpdate = false;
@@ -145,7 +166,7 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         // Update store state without triggering history recording
         isInternalUpdate = true;
         try {
-          store.setState(trackedPart(next));
+          restore(next);
           internalState = store.getState();
         } finally {
           isInternalUpdate = false;

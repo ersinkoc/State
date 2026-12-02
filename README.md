@@ -404,6 +404,10 @@ if (hasHistory(store)) {
 }
 ```
 
+Undo and redo restore the recorded state exactly: keys added after it are removed
+(actions stay). With `history({ keys: [...] })` only the tracked keys are restored
+or removed; the other keys keep their current value.
+
 ### Sync
 
 Synchronize state across browser tabs (BroadcastChannel). Every local change is

@@ -139,6 +139,23 @@ class StoreImpl<TState> implements Store<TState> {
     this.notifyOrQueue(this.state, prevState);
   }
 
+  /**
+   * Replace the whole state (keys missing from `next` are removed).
+   * Used by the history plugin to restore snapshots exactly.
+   *
+   * @internal
+   */
+  replaceState(next: TState): void {
+    this.checkNotDestroyed();
+    if (next === null || typeof next !== 'object' || Array.isArray(next)) {
+      throw new StoreError(StoreErrorCode.INVALID_STATE_UPDATE, 'replaceState expects an object');
+    }
+    const prevState = this.state;
+    this.state = { ...withoutProtoKey(next) };
+
+    this.notifyOrQueue(this.state, prevState);
+  }
+
   /** Reset to initial state. */
   reset(): void {
     this.checkNotDestroyed();

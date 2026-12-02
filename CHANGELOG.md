@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- history: `undo()` / `redo()` merged the recorded state into the current one, so keys
+  added after it survived the undo (`setState({ extra: 1 })`, `undo()` kept `extra`).
+  They now restore the recorded state exactly and remove such keys; actions on the
+  state are kept. With `keys`, only the tracked keys are restored or removed.
+- The doc comment of the internal `createBatch()` showed it imported from
+  `@oxog/state`, which does not export it. It now points to `batch()`.
+
 ## [1.5.0] - 2026-12-02
 
 ### Fixed
