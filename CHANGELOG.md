@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `batch()`: a nested `batch()` that threw, with the error caught inside an outer
+  `batch()`, notified subscribers right away with the partial state, so the outer
+  batch delivered two notifications instead of one. The flush now waits for the
+  outermost batch, as on the success path.
+- `merge()` with something other than an object replaced or corrupted the state:
+  a number or string became the whole state, an array added index keys, and
+  `undefined` wiped the state. It now throws a `StoreError` with code
+  `INVALID_STATE_UPDATE`, like `setState`; `null` / `undefined` are a silent
+  no-op. persist hydrates through `merge()`, so stored data that is not an
+  object (`42`, `"x"`, `[1]`, `{ "state": 7 }`) is now reported through
+  `onPersistError` as corrupt instead of replacing the state.
+- history: with `keys`, `undo()` / `redo()` also restored the keys that are not
+  tracked to stale values, discarding later changes to them. They now restore
+  only the tracked keys.
+
 ## [1.4.0] - 2026-12-02
 
 ### Changed

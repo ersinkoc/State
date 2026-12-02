@@ -121,6 +121,18 @@ class StoreImpl<TState> implements Store<TState> {
   merge(partial: DeepPartial<TState>): void {
     this.checkNotDestroyed();
 
+    // Same contract as setState: nothing to merge is a no-op, and a primitive
+    // or array would replace the state or add index keys.
+    if (partial === null || partial === undefined) {
+      return;
+    }
+    if (typeof partial !== 'object' || Array.isArray(partial)) {
+      throw new StoreError(
+        StoreErrorCode.INVALID_STATE_UPDATE,
+        `merge expects an object, got ${Array.isArray(partial) ? 'an array' : typeof partial}`
+      );
+    }
+
     const prevState = this.state;
     this.state = deepMerge(this.state, partial);
 

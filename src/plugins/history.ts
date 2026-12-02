@@ -72,6 +72,17 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         future: [],
       };
 
+      // With `keys`, undo/redo restore only the tracked keys: the snapshots
+      // hold stale values for the others, which must keep their current value.
+      const trackedPart = (snapshot: TState): Partial<TState> => {
+        if (!keys || keys.length === 0) return snapshot;
+        const part: Partial<TState> = {};
+        for (const key of keys) {
+          if (key in (snapshot as object)) part[key] = snapshot[key];
+        }
+        return part;
+      };
+
       // Subscribe to state changes
       store.subscribe((state) => {
         if (!historyState || isInternalUpdate) return;
@@ -116,7 +127,7 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         // Update store state without triggering history recording
         isInternalUpdate = true;
         try {
-          store.setState(previous);
+          store.setState(trackedPart(previous));
           internalState = store.getState();
         } finally {
           isInternalUpdate = false;
@@ -134,7 +145,7 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
         // Update store state without triggering history recording
         isInternalUpdate = true;
         try {
-          store.setState(next);
+          store.setState(trackedPart(next));
           internalState = store.getState();
         } finally {
           isInternalUpdate = false;

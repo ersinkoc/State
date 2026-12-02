@@ -83,14 +83,17 @@ export function batch<T>(fn: () => T): T {
     return result;
   } catch (error) {
     decrementBatchDepth();
-    // Cleanup on error
-    const storesArray = Array.from(getBatchManagedStores());
-    for (const s of storesArray) {
-      if ('flushNotifications' in s) {
-        (s as any).flushNotifications();
+    // Cleanup on error. A nested batch leaves the flush to the outermost one,
+    // so an error caught inside an outer batch does not notify early.
+    if (getBatchDepth() === 0) {
+      const storesArray = Array.from(getBatchManagedStores());
+      for (const s of storesArray) {
+        if ('flushNotifications' in s) {
+          (s as any).flushNotifications();
+        }
       }
+      clearBatchStores();
     }
-    clearBatchStores();
     throw error;
   }
 }
