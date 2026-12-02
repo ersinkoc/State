@@ -1,6 +1,6 @@
 # @oxog/state
 
-> Zero-dependency reactive state management: a plain JavaScript store API with React hooks, plugins, slices, computed values and store federation. Version 1.3.1.
+> Zero-dependency reactive state management: a plain JavaScript store API with React hooks, plugins, slices, computed values and store federation. Version 1.5.1.
 
 ## Install
 
