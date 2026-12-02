@@ -373,7 +373,8 @@ export interface StoreBuilder<TState> extends Store<TState> {
   action<K extends string, F extends Action<TState, any[]>>(
     name: K,
     fn: F
-  ): this & { [P in K]: BoundAction<F> };
+  ): StoreBuilder<TState & { [P in K]: BoundAction<F> }> &
+    Omit<this, keyof StoreBuilder<TState>> & { [P in K]: BoundAction<F> };
 }
 
 /**

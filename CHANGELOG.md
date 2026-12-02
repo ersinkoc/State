@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Actions added with the fluent `.action()` builder are now typed on `getState()` (and on the state passed to selectors, `subscribe()` listeners and `useStore()`), as the README says and as separate and `$`-inline actions already were. At runtime they were always there, but `store.getState().name()` failed to compile (TS2339).
+
 ### Documentation
 
 - README, Testing: the example awaited `spyOnStore(store).waitFor((s) => s.count > 1)`
