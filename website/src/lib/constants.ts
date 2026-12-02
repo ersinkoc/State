@@ -1,7 +1,7 @@
 export const PACKAGE_NAME = '@oxog/state';
 export const GITHUB_REPO = 'ersinkoc/state';
 export const NPM_PACKAGE = '@oxog/state';
-export const VERSION = '1.3.2';
+export const VERSION = '1.4.0';
 export const DESCRIPTION = 'Zero-dependency reactive state management for any framework - featuring slices, computed values, effects, validation, and middleware support';
 export const DOMAIN = 'state.oxog.dev';
 
