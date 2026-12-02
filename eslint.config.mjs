@@ -3,7 +3,7 @@ import { oxogConfig } from './eslint.base.mjs';
 export default [
   ...oxogConfig({ ignores: ['tests/package/**'] }),
   {
-    files: ['src/**/*.ts', 'tests/**/*.ts'],
+    files: ['src/**/*.ts', 'tests/**/*.{ts,tsx}'],
     rules: {
       // Repo policy kept from 1.x: the public API is generic over arbitrary
       // user state, and `any` is used deliberately at those boundaries
@@ -22,7 +22,7 @@ export default [
   },
   {
     // Repo policy kept from 1.x: tests create stores/arguments only for their side effects.
-    files: ['tests/**/*.ts'],
+    files: ['tests/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',

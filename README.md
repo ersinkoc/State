@@ -535,7 +535,7 @@ const api = store.action('fetch', async (_state, url: string) => {
   }
 });
 
-await api.fetch('/api/users'); // also available as store.getState().fetch(...)
+await api.fetch('/api/users'); // `api` is `store`, typed with the new action
 ```
 
 The `state` argument is the state when the action was called. If an async
@@ -587,7 +587,9 @@ spy?.changes.length; // 1
 
 // Spy on an existing store
 const otherSpy = spyOnStore(store);
-await otherSpy.waitFor((s) => s.count > 1);
+const reached = otherSpy.waitFor((s) => s.count > 1); // rejects after 5 s
+store.setState({ count: 2 });
+await reached; // { count: 2 }
 
 // Track calls
 const increment = mockAction((n: number) => n + 1);

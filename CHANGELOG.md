@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- README, Testing: the example awaited `spyOnStore(store).waitFor((s) => s.count > 1)`
+  without changing the state, so it timed out after 5 s. It now changes the state before
+  awaiting.
+- README, Async Actions: the example said the action is also available as
+  `store.getState().fetch(...)`, which does not type-check for an action added with
+  `.action()` (the builder types it on the store only).
+
+### Internal
+
+- Every TypeScript/TSX example of the README runs as a test (`tests/readme/`), with a drift
+  guard that fails when a README example changes without the test.
+
 ## [1.5.1] - 2026-12-02
 
 ### Fixed
