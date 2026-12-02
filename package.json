@@ -1,6 +1,6 @@
 {
   "name": "@oxog/state",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Zero-dependency reactive state management for any framework - featuring slices, computed values, effects, validation, and middleware support",
   "type": "module",
   "main": "./dist/index.cjs",
