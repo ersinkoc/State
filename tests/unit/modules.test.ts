@@ -162,7 +162,10 @@ describe('federation', () => {
 
   it('federated selectors and computed values', () => {
     const { user, cart, federation } = setup();
-    const summary = createFederatedSelector(federation, (s) => `${s.user.name}:${s.cart.items.length}`);
+    const summary = createFederatedSelector(
+      federation,
+      (s) => `${s.user.name}:${s.cart.items.length}`
+    );
     expect(summary()).toBe('John:0');
 
     const count = createFederatedComputed(federation, (s) => s.cart.items.length);
@@ -180,7 +183,9 @@ describe('federation', () => {
 
   it('waitForFederated resolves immediately, on change, or times out', async () => {
     const { cart, federation } = setup();
-    await expect(waitForFederated(federation, (s) => s.user.name === 'John')).resolves.toBeDefined();
+    await expect(
+      waitForFederated(federation, (s) => s.user.name === 'John')
+    ).resolves.toBeDefined();
 
     const pending = waitForFederated(federation, (s) => s.cart.items.length > 0, 1000);
     cart.setState({ items: ['a'] });
@@ -224,7 +229,10 @@ describe('validate plugin', () => {
       })
     );
     const api = store as unknown as ValidationAPI;
-    expect(api.validate()).toEqual({ valid: false, errors: [{ path: ['email'], message: 'required' }] });
+    expect(api.validate()).toEqual({
+      valid: false,
+      errors: [{ path: ['email'], message: 'required' }],
+    });
 
     const other = createStore<Form>({ email: '', age: 0 }).use(
       validate({ schema: (() => ({ unexpected: true })) as never, on: 'manual' })
@@ -235,12 +243,18 @@ describe('validate plugin', () => {
   it('throwOnError throws from validate()', () => {
     const store = createStore<Form>({ email: '', age: 0 }).use(
       validate({
-        schema: createFieldValidator<Form, 'email'>('email', (v) => v.includes('@'), 'invalid email'),
+        schema: createFieldValidator<Form, 'email'>(
+          'email',
+          (v) => v.includes('@'),
+          'invalid email'
+        ),
         on: 'manual',
         throwOnError: true,
       })
     );
-    expect(() => (store as unknown as ValidationAPI).validate()).toThrow('Validation failed: email: invalid email');
+    expect(() => (store as unknown as ValidationAPI).validate()).toThrow(
+      'Validation failed: email: invalid email'
+    );
   });
 
   it('adapts Zod-like schemas and validates selected paths only', () => {
@@ -248,7 +262,10 @@ describe('validate plugin', () => {
       const d = data as Partial<Form>;
       return typeof d.age === 'number' && d.age >= 0
         ? { success: true, data }
-        : { success: false, error: { issues: [{ path: ['age'], message: 'too small', code: 'too_small' }] } };
+        : {
+            success: false,
+            error: { issues: [{ path: ['age'], message: 'too small', code: 'too_small' }] },
+          };
     });
     const store = createStore<Form>({ email: 'x', age: 1 }).use(
       validate({ schema: { safeParse }, paths: ['age'] })
@@ -266,7 +283,9 @@ describe('validate plugin', () => {
   });
 
   it('adapts Yup-like schemas', () => {
-    const inner = { inner: [{ path: 'a.b', message: 'bad', type: 'min', value: 1 }, { message: 'root' }] };
+    const inner = {
+      inner: [{ path: 'a.b', message: 'bad', type: 'min', value: 1 }, { message: 'root' }],
+    };
     const yupMany = {
       validateSync: () => {
         // eslint-disable-next-line @typescript-eslint/only-throw-error -- mimics Yup, which throws plain ValidationError-shaped objects
@@ -274,7 +293,9 @@ describe('validate plugin', () => {
       },
       validate: async () => ({}),
     };
-    const store = createStore<Form>({ email: '', age: 0 }).use(validate({ schema: yupMany, on: 'manual' }));
+    const store = createStore<Form>({ email: '', age: 0 }).use(
+      validate({ schema: yupMany, on: 'manual' })
+    );
     expect((store as unknown as ValidationAPI).validate().errors).toEqual([
       { path: ['a', 'b'], message: 'bad', rule: 'min', value: 1 },
       { path: [], message: 'root', rule: undefined, value: undefined },
@@ -287,7 +308,9 @@ describe('validate plugin', () => {
       },
       validate: async () => ({}),
     };
-    const store2 = createStore<Form>({ email: '', age: 0 }).use(validate({ schema: yupOne, on: 'manual' }));
+    const store2 = createStore<Form>({ email: '', age: 0 }).use(
+      validate({ schema: yupOne, on: 'manual' })
+    );
     expect((store2 as unknown as ValidationAPI).validate().errors).toEqual([
       { path: ['email'], message: 'email required', rule: 'required' },
     ]);
@@ -299,13 +322,17 @@ describe('validate plugin', () => {
       },
       validate: async () => ({}),
     };
-    const store3 = createStore<Form>({ email: '', age: 0 }).use(validate({ schema: yupBare, on: 'manual' }));
+    const store3 = createStore<Form>({ email: '', age: 0 }).use(
+      validate({ schema: yupBare, on: 'manual' })
+    );
     expect((store3 as unknown as ValidationAPI).validate().errors).toEqual([
       { path: [], message: 'Validation failed', rule: undefined },
     ]);
 
     const valid = { validateSync: () => ({}), validate: async () => ({}) };
-    const store4 = createStore<Form>({ email: '', age: 0 }).use(validate({ schema: valid, on: 'manual' }));
+    const store4 = createStore<Form>({ email: '', age: 0 }).use(
+      validate({ schema: valid, on: 'manual' })
+    );
     expect((store4 as unknown as ValidationAPI).validate().valid).toBe(true);
   });
 
@@ -318,7 +345,10 @@ describe('validate plugin', () => {
 
   it('validator helpers', async () => {
     const positive = createValidator<Form>((s) => s.age > 0, 'age must be positive');
-    expect(positive({ email: '', age: 0 })).toEqual({ valid: false, errors: [{ path: [], message: 'age must be positive' }] });
+    expect(positive({ email: '', age: 0 })).toEqual({
+      valid: false,
+      errors: [{ path: [], message: 'age must be positive' }],
+    });
     expect(positive({ email: '', age: 1 }).valid).toBe(true);
 
     const combined = combineValidators<Form>(
@@ -334,15 +364,22 @@ describe('validate plugin', () => {
     ]);
 
     const field = createFieldValidator<Form, 'age'>('age', (v) => v < 150, 'too old');
-    expect(field({ email: '', age: 200 }).errors).toEqual([{ path: ['age'], message: 'too old', value: 200 }]);
+    expect(field({ email: '', age: 200 }).errors).toEqual([
+      { path: ['age'], message: 'too old', value: 200 },
+    ]);
     expect(field({ email: '', age: 2 }).valid).toBe(true);
 
-    const asyncValidator = createAsyncValidator<Form>(async (s) => (s.email ? [] : [{ path: ['email'], message: 'taken' }]));
+    const asyncValidator = createAsyncValidator<Form>(async (s) =>
+      s.email ? [] : [{ path: ['email'], message: 'taken' }]
+    );
     await expect(asyncValidator({ email: '', age: 0 })).resolves.toEqual({
       valid: false,
       errors: [{ path: ['email'], message: 'taken' }],
     });
-    await expect(asyncValidator({ email: 'a', age: 0 })).resolves.toEqual({ valid: true, errors: [] });
+    await expect(asyncValidator({ email: 'a', age: 0 })).resolves.toEqual({
+      valid: true,
+      errors: [],
+    });
   });
 });
 
@@ -353,7 +390,8 @@ describe('logger plugin', () => {
       group: vi.fn(),
       groupCollapsed: vi.fn(),
       groupEnd: vi.fn(),
-    }) as unknown as Console & Record<'log' | 'group' | 'groupCollapsed' | 'groupEnd', ReturnType<typeof vi.fn>>;
+    }) as unknown as Console &
+      Record<'log' | 'group' | 'groupCollapsed' | 'groupEnd', ReturnType<typeof vi.fn>>;
 
   it('logs plain output with diff and respects filter/level/enabled', () => {
     const out = fakeConsole();
@@ -380,8 +418,12 @@ describe('logger plugin', () => {
     expect(out.group).not.toHaveBeenCalled();
 
     const quiet = fakeConsole();
-    createStore({ a: 0 }).use(logger({ logger: quiet, level: 'warn' })).setState({ a: 1 });
-    createStore({ a: 0 }).use(logger({ logger: quiet, enabled: false })).setState({ a: 1 });
+    createStore({ a: 0 })
+      .use(logger({ logger: quiet, level: 'warn' }))
+      .setState({ a: 1 });
+    createStore({ a: 0 })
+      .use(logger({ logger: quiet, enabled: false }))
+      .setState({ a: 1 });
     expect(quiet.log).not.toHaveBeenCalled();
   });
 
@@ -406,7 +448,9 @@ describe('logger plugin', () => {
   it('createLogger merges default options', () => {
     const out = fakeConsole();
     const make = createLogger({ logger: out, colors: false, timestamp: false });
-    createStore({ a: 0 }).use(make({ name: 'X' })).setState({ a: 2 });
+    createStore({ a: 0 })
+      .use(make({ name: 'X' }))
+      .setState({ a: 2 });
     expect(out.groupCollapsed).toHaveBeenCalledWith('X STATE_CHANGE');
   });
 });
@@ -431,13 +475,18 @@ describe('middleware compatibility', () => {
   });
 
   it('middlewareCompat applies state returned by a middleware', () => {
-    const withDefaults = createSimpleMiddleware<{ a: number; extra?: string }>('defaults', (creator) => (set, get, api) => ({
-      ...creator(set, get, api),
-      extra: 'added',
-      helper: () => {},
-    }));
+    const withDefaults = createSimpleMiddleware<{ a: number; extra?: string }>(
+      'defaults',
+      (creator) => (set, get, api) => ({
+        ...creator(set, get, api),
+        extra: 'added',
+        helper: () => {},
+      })
+    );
     expect(withDefaults.name).toBe('defaults');
-    const store = createStore<{ a: number; extra?: string }>({ a: 1 }).use(middlewareCompat(withDefaults));
+    const store = createStore<{ a: number; extra?: string }>({ a: 1 }).use(
+      middlewareCompat(withDefaults)
+    );
     expect(store.getState().extra).toBe('added');
 
     const unchanged = createStore({ a: 1 }).use(middlewareCompat((creator) => creator));
@@ -472,7 +521,9 @@ describe('middleware compatibility', () => {
         return { a: 0 };
       })
     ).toThrow('Store not initialized');
-    expect(() => createWithMiddleware<{ a: number }>((_set, get) => get())).toThrow('Store not initialized');
+    expect(() => createWithMiddleware<{ a: number }>((_set, get) => get())).toThrow(
+      'Store not initialized'
+    );
   });
 
   it('compose applies middlewares right to left', () => {
@@ -482,7 +533,11 @@ describe('middleware compatibility', () => {
       return creator(set, get, api);
     };
     const composed = compose<{ a: number }>(mw('outer'), mw('inner'));
-    composed(() => ({ a: 1 }))(() => {}, () => ({ a: 1 }), {} as never);
+    composed(() => ({ a: 1 }))(
+      () => {},
+      () => ({ a: 1 }),
+      {} as never
+    );
     expect(order).toEqual(['outer', 'inner']);
   });
 });
@@ -662,7 +717,14 @@ describe('produce extras', () => {
 describe('enhanced subscriptions', () => {
   it('throttles, filters with when, and rejects debounce+throttle', async () => {
     const store = createStore({ n: 0, flag: false });
-    expect(() => subscribeWithOptions(store, (s) => s.n, () => {}, { debounce: 1, throttle: 1 })).toThrow();
+    expect(() =>
+      subscribeWithOptions(
+        store,
+        (s) => s.n,
+        () => {},
+        { debounce: 1, throttle: 1 }
+      )
+    ).toThrow();
 
     const throttled = vi.fn();
     const unsubscribe = subscribeWithOptions(store, (s) => s.n, throttled, { throttle: 30 });

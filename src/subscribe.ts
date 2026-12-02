@@ -152,13 +152,7 @@ export function subscribeWithOptions<TState, TSelected>(
   listener: Listener<TSelected>,
   options: SubscribeOptions<TState, TSelected> = {}
 ): () => void {
-  const {
-    equalityFn = shallowEqual,
-    fireImmediately = false,
-    debounce,
-    throttle,
-    when,
-  } = options;
+  const { equalityFn = shallowEqual, fireImmediately = false, debounce, throttle, when } = options;
 
   // Validate options
   if (debounce !== undefined && throttle !== undefined) {
@@ -315,12 +309,10 @@ export function subscribeToMany<TState, TSelectors extends Record<string, Select
     return true;
   };
 
-  return subscribeWithOptions(
-    store,
-    combinedSelector,
-    listener,
-    { ...options, equalityFn: combinedEqualityFn }
-  );
+  return subscribeWithOptions(store, combinedSelector, listener, {
+    ...options,
+    equalityFn: combinedEqualityFn,
+  });
 }
 
 /**

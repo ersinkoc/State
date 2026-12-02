@@ -99,7 +99,7 @@ class StoreImpl<TState> implements Store<TState> {
     this.checkNotDestroyed();
 
     const prevState = this.state;
-    const update = typeof partial === 'function' ? (partial)(this.state) : partial;
+    const update = typeof partial === 'function' ? partial(this.state) : partial;
     // Nothing to apply (e.g. an action that returned nothing): no notification.
     if (update === null || update === undefined) {
       return;
@@ -225,7 +225,10 @@ class StoreImpl<TState> implements Store<TState> {
   }
 
   /** Add an action (for fluent builder pattern). */
-  addAction<K extends string>(name: K, fn: (state: TState, ...args: any[]) => Partial<TState>): this {
+  addAction<K extends string>(
+    name: K,
+    fn: (state: TState, ...args: any[]) => Partial<TState>
+  ): this {
     (this.actions as any)[name] = fn;
     return this;
   }
@@ -376,7 +379,11 @@ class StoreImpl<TState> implements Store<TState> {
  * merges cannot turn it into a prototype change.
  */
 function withoutProtoKey<T>(update: T): T {
-  if (update !== null && typeof update === 'object' && Object.prototype.hasOwnProperty.call(update, '__proto__')) {
+  if (
+    update !== null &&
+    typeof update === 'object' &&
+    Object.prototype.hasOwnProperty.call(update, '__proto__')
+  ) {
     const copy: Record<string, unknown> = {};
     for (const key of Object.keys(update)) {
       if (key !== '__proto__') copy[key] = (update as Record<string, unknown>)[key];
@@ -437,10 +444,7 @@ class StoreBuilderImpl<TState> implements StoreBuilder<TState> {
     this.store.destroy();
   }
 
-  action<K extends string>(
-    name: K,
-    fn: (state: any, ...args: any[]) => any
-  ): any {
+  action<K extends string>(name: K, fn: (state: any, ...args: any[]) => any): any {
     this.store.addAction(name, fn);
 
     // Bound wrapper: available as `store[name](...)` and `getState()[name](...)`.
@@ -464,7 +468,10 @@ class StoreBuilderImpl<TState> implements StoreBuilder<TState> {
   }
 
   /** Add action (internal use). */
-  addAction<K extends string>(name: K, fn: (state: TState, ...args: any[]) => Partial<TState>): this {
+  addAction<K extends string>(
+    name: K,
+    fn: (state: TState, ...args: any[]) => Partial<TState>
+  ): this {
     this.store.addAction(name, fn);
     return this;
   }
@@ -524,7 +531,7 @@ class StoreBuilderImpl<TState> implements StoreBuilder<TState> {
  */
 export function createStore<
   TState,
-  TActions extends { [K in keyof TActions]: Action<TState, any[]> } = {}
+  TActions extends { [K in keyof TActions]: Action<TState, any[]> } = {},
 >(
   initialState: TState,
   // The Record part gives `state` its type inside an object literal.
@@ -551,7 +558,10 @@ export function createStore<TState, TActions>(
   }
 
   // Merge with provided actions
-  const allActions: Record<string, (...args: any[]) => any> = { ...extractedActions, ...(actions as any) };
+  const allActions: Record<string, (...args: any[]) => any> = {
+    ...extractedActions,
+    ...(actions as any),
+  };
 
   // Create builder for fluent API or regular store
   const builder = new StoreBuilderImpl<TState>(state as TState, kernel);

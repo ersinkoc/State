@@ -129,11 +129,10 @@ type UnionToIntersection<U> = (U extends unknown ? (value: U) => void : never) e
   ? I
   : never;
 
-type CombinedState<TSlices extends SliceDefinition<any, any>[]> = UnionToIntersection<
-  { [K in keyof TSlices]: InferSlice<TSlices[K]> }[number]
-> extends infer I
-  ? { [K in keyof I]: I[K] }
-  : never;
+type CombinedState<TSlices extends SliceDefinition<any, any>[]> =
+  UnionToIntersection<{ [K in keyof TSlices]: InferSlice<TSlices[K]> }[number]> extends infer I
+    ? { [K in keyof I]: I[K] }
+    : never;
 
 /**
  * Combine multiple slices into a single store.
@@ -273,10 +272,7 @@ export function combineSlices<TSlices extends SliceDefinition<any, any>[]>(
  */
 export function createNamespacedSlice<TSlice extends Record<string, any>>(
   namespace: string,
-  creator: (
-    set: (partial: Partial<TSlice>) => void,
-    get: () => TSlice
-  ) => TSlice
+  creator: (set: (partial: Partial<TSlice>) => void, get: () => TSlice) => TSlice
 ): SliceDefinition<Record<string, any>, Record<string, any>> {
   return createSlice(namespace, (set, get) => {
     // Wrapper set that updates the namespaced state
@@ -394,14 +390,13 @@ export function extendStore<TState, TSlices extends SliceDefinition<TState & any
  * resetSlices(store, 'user', 'cart');
  * ```
  */
-export function resetSlices<TState>(
-  store: Store<TState>,
-  ...sliceNames: string[]
-): void {
+export function resetSlices<TState>(store: Store<TState>, ...sliceNames: string[]): void {
   const slices = sliceRegistry.get(store);
   if (!slices) {
     // Not built with combineSlices/extendStore: slice boundaries are unknown.
-    console.warn('resetSlices: store was not created with combineSlices/extendStore; resetting all state');
+    console.warn(
+      'resetSlices: store was not created with combineSlices/extendStore; resetting all state'
+    );
     store.reset();
     return;
   }

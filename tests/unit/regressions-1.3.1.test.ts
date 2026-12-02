@@ -165,9 +165,13 @@ describe('StoreError', () => {
     expect(codeOf(() => destroyed.setState({ n: 1 }))).toBe(StoreErrorCode.STORE_DESTROYED);
 
     const plugin = { name: 'p', version: '1', install() {} };
-    expect(codeOf(() => createStore({}).use(plugin).use(plugin))).toBe(StoreErrorCode.PLUGIN_EXISTS);
+    expect(codeOf(() => createStore({}).use(plugin).use(plugin))).toBe(
+      StoreErrorCode.PLUGIN_EXISTS
+    );
     expect(
-      codeOf(() => createStore({}).use({ name: 'q', version: '1', dependencies: ['p'], install() {} }))
+      codeOf(() =>
+        createStore({}).use({ name: 'q', version: '1', dependencies: ['p'], install() {} })
+      )
     ).toBe(StoreErrorCode.PLUGIN_DEPENDENCY_MISSING);
     expect(codeOf(() => createStore({}).use({} as never))).toBe(StoreErrorCode.INVALID_PLUGIN);
 
@@ -196,7 +200,9 @@ describe('persist writeDebounce', () => {
     try {
       const storage = createMockStorage();
       const setItem = vi.spyOn(storage, 'setItem');
-      const store = createStore({ draft: '' }).use(persist({ key: 'draft', storage, writeDebounce: 300 }));
+      const store = createStore({ draft: '' }).use(
+        persist({ key: 'draft', storage, writeDebounce: 300 })
+      );
       store.setState({ draft: 'a' });
       store.setState({ draft: 'unsaved' });
       expect(storage.getItem('draft')).toBeNull();

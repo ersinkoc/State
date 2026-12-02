@@ -50,7 +50,10 @@ describe('setState with a non-object update', () => {
   });
 
   it('still applies object updates and inline actions returning objects', () => {
-    const store = createStore({ count: 0, $inc: (s: { count: number }) => ({ count: s.count + 1 }) });
+    const store = createStore({
+      count: 0,
+      $inc: (s: { count: number }) => ({ count: s.count + 1 }),
+    });
     store.setState({ count: 5 });
     store.inc();
     expect(store.getState().count).toBe(6);

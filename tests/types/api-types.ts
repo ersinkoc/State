@@ -1,9 +1,12 @@
 import { createStore, useStore, type Store } from '../../src/index.js';
 
-const b = createStore({ items: [] as string[], loading: false }, {
-  add: (state, item: string) => ({ items: [...state.items, item] }),
-  load: async () => ({ loading: true }),
-});
+const b = createStore(
+  { items: [] as string[], loading: false },
+  {
+    add: (state, item: string) => ({ items: [...state.items, item] }),
+    load: async () => ({ loading: true }),
+  }
+);
 b.add('x');
 b.getState().add('y');
 const n: number = b.getState().items.length;
@@ -13,17 +16,25 @@ const a = createStore({
   $increment: (state: { count: number }) => ({ count: state.count + 1 }),
   $by: (state: { count: number }, k: number) => ({ count: state.count + k }),
 });
-a.increment(); a.by(2); a.getState().by(3);
+a.increment();
+a.by(2);
+a.getState().by(3);
 const c: number = a.getState().count;
 // @ts-expect-error $ key removed
 a.getState().$increment;
 
-interface State { count: number; user: { name: string } | null }
+interface State {
+  count: number;
+  user: { name: string } | null;
+}
 const s1 = createStore<State>({ count: 0, user: null });
 const asStore: Store<State> = s1;
 s1.setState({ count: 1 });
-const f = createStore({ count: 0 }).action('inc', (s) => ({ count: s.count + 1 })).action('add', (s, k: number) => ({ count: s.count + k }));
-f.inc(); f.add(2);
+const f = createStore({ count: 0 })
+  .action('inc', (s) => ({ count: s.count + 1 }))
+  .action('add', (s, k: number) => ({ count: s.count + k }));
+f.inc();
+f.add(2);
 const sel = useStore(b, (s) => s.items);
 export { n, c, asStore, sel };
 
@@ -40,7 +51,10 @@ interface Profile {
 }
 const profile = createStore<Profile>({ name: '', tags: [] });
 profile.merge({ tags: ['a'] });
-profile.subscribe((s) => s.name, (name) => name.toUpperCase());
+profile.subscribe(
+  (s) => s.name,
+  (name) => name.toUpperCase()
+);
 
 // Explicit state and action interfaces (llms.txt TypeScript example)
 interface User2 {

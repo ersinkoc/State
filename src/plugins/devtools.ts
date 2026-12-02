@@ -13,9 +13,11 @@
  */
 
 // Global type declarations
-declare const window: {
-  __REDUX_DEVTOOLS_EXTENSION__?: DevtoolsExtension;
-} | undefined;
+declare const window:
+  | {
+      __REDUX_DEVTOOLS_EXTENSION__?: DevtoolsExtension;
+    }
+  | undefined;
 
 import type { Plugin, Store } from '../types.js';
 import type { DevtoolsOptions } from './types.js';

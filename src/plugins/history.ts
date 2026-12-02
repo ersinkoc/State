@@ -64,7 +64,6 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
     name: 'history',
     version: '1.0.0',
     install(store: Store<TState>) {
-
       // Initialize history
       historyState = {
         past: [],
@@ -214,8 +213,5 @@ export function history<TState>(options: HistoryOptions<TState> = {}): Plugin<TS
  * ```
  */
 export function hasHistory<TState>(store: Store<TState>): store is HistoryStore<TState> {
-  return (
-    typeof (store as any).undo === 'function' &&
-    typeof (store as any).redo === 'function'
-  );
+  return typeof (store as any).undo === 'function' && typeof (store as any).redo === 'function';
 }

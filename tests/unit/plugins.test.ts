@@ -39,18 +39,14 @@ describe('persist plugin', () => {
     mockStorage['test-key'] = JSON.stringify({ count: 5 });
 
     const storage = createMockStorage();
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test-key', storage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test-key', storage }));
 
     expect(store.getState()).toEqual({ count: 5 });
   });
 
   it('should persist state changes', () => {
     const storage = createMockStorage();
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test-key', storage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test-key', storage }));
 
     store.setState({ count: 10 });
 
@@ -421,9 +417,7 @@ describe('persist plugin - coverage tests', () => {
       }),
     };
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: mockStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: mockStorage }));
 
     // Should not throw, just log error
     expect(store.getState()).toEqual({ count: 0 });
@@ -442,9 +436,7 @@ describe('persist plugin - coverage tests', () => {
       removeItem: vi.fn(),
     };
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: mockStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: mockStorage }));
 
     expect(store.getState()).toEqual({ count: 0 });
   });
@@ -496,9 +488,7 @@ describe('persist plugin - coverage tests', () => {
     };
 
     // Use sessionStorage export
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: sessionStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: sessionStorage }));
 
     // Should not throw, sessionStorage catches errors
     expect(store.getState()).toEqual({ count: 0 });
@@ -522,9 +512,7 @@ describe('persist plugin - coverage tests', () => {
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: mockStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: mockStorage }));
 
     // Trigger state change which will try to persist
     store.setState({ count: 1 });
@@ -543,9 +531,7 @@ describe('persist plugin - coverage tests', () => {
       removeItem: vi.fn(),
     };
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: mockStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: mockStorage }));
 
     // Should not throw when destroyed
     expect(() => store.destroy()).not.toThrow();
@@ -641,9 +627,7 @@ describe('persist plugin - coverage tests', () => {
     };
     (global as any).window = { sessionStorage: mockSessionStorage };
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: sessionStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: sessionStorage }));
 
     // Trigger a state change to test setItem
     store.setState({ count: 1 });
@@ -664,9 +648,7 @@ describe('persist plugin - coverage tests', () => {
     };
     (global as any).window = { sessionStorage: mockSessionStorage };
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: sessionStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: sessionStorage }));
 
     // Verify removeItem exists on the sessionStorage
     expect(typeof mockSessionStorage.removeItem).toBe('function');
@@ -724,7 +706,8 @@ describe('persist plugin - coverage tests', () => {
     const decrypt = vi.fn((data: string) => data.replace('encrypted:', ''));
 
     // Pre-populate storage with encrypted data
-    mockStorage['encrypted-test'] = 'encrypted:' + JSON.stringify({ state: { count: 10 }, version: 0 });
+    mockStorage['encrypted-test'] =
+      'encrypted:' + JSON.stringify({ state: { count: 10 }, version: 0 });
 
     const store = createStore({ count: 0 }).use(
       persist({
@@ -887,7 +870,7 @@ describe('persist plugin - coverage tests', () => {
   it('should call onRehydrateStorage when hydrating state', () => {
     const onRehydrateStorage = vi.fn();
     const mockStorage: Record<string, string> = {
-      'test': JSON.stringify({ state: { count: 5 }, version: 0 }),
+      test: JSON.stringify({ state: { count: 5 }, version: 0 }),
     };
     const storage = {
       getItem: (key: string) => mockStorage[key] || null,
@@ -914,7 +897,7 @@ describe('persist plugin - coverage tests', () => {
   it('should call onHydrationComplete after hydration', () => {
     const onHydrationComplete = vi.fn();
     const mockStorage: Record<string, string> = {
-      'test': JSON.stringify({ state: { count: 5 }, version: 0 }),
+      test: JSON.stringify({ state: { count: 5 }, version: 0 }),
     };
     const storage = {
       getItem: (key: string) => mockStorage[key] || null,
@@ -945,7 +928,7 @@ describe('persist plugin - coverage tests', () => {
     });
 
     const mockStorage: Record<string, string> = {
-      'test': JSON.stringify({ state: { count: 5 }, version: 0 }),
+      test: JSON.stringify({ state: { count: 5 }, version: 0 }),
     };
     const storage = {
       getItem: (key: string) => mockStorage[key] || null,
@@ -979,7 +962,7 @@ describe('persist plugin - coverage tests', () => {
     }));
 
     const mockStorage: Record<string, string> = {
-      'test': JSON.stringify({ state: { count: 5 }, version: 0 }),
+      test: JSON.stringify({ state: { count: 5 }, version: 0 }),
     };
     const storage = {
       getItem: (key: string) => mockStorage[key] || null,
@@ -1049,7 +1032,7 @@ describe('persist plugin - coverage tests', () => {
     });
 
     const mockStorage: Record<string, string> = {
-      'test': 'some-data',
+      test: 'some-data',
     };
     const storage = {
       getItem: (key: string) => mockStorage[key] || null,
@@ -1113,11 +1096,11 @@ describe('sync plugin - coverage tests', () => {
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     // Mock BroadcastChannel to return our mock
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
-    const store = createStore({ count: 0 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     store.setState({ count: 1 });
 
@@ -1268,9 +1251,9 @@ describe('immer plugin - coverage tests', () => {
     const state = {
       data: {
         nested: {
-          value: 1
-        }
-      }
+          value: 1,
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -1309,9 +1292,9 @@ describe('immer plugin - coverage tests', () => {
     const state = {
       user: {
         profile: {
-          name: 'John'
-        }
-      }
+          name: 'John',
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -1330,7 +1313,7 @@ describe('immer plugin - coverage tests', () => {
   it('should handle delete operations on draft', () => {
     const state = {
       items: [1, 2, 3],
-      meta: { count: 3 }
+      meta: { count: 3 },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -1346,7 +1329,7 @@ describe('immer plugin - coverage tests', () => {
   // Test lines 60-67: deleteProperty with array
   it('should handle delete operations on arrays in draft', () => {
     const state = {
-      items: [1, 2, 3]
+      items: [1, 2, 3],
     };
 
     const newState = produce(state, (draft: any) => {
@@ -1363,10 +1346,10 @@ describe('immer plugin - coverage tests', () => {
       level1: {
         level2: {
           level3: {
-            value: 1
-          }
-        }
-      }
+            value: 1,
+          },
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -1384,12 +1367,12 @@ describe('immer plugin - coverage tests', () => {
       user: {
         name: 'John',
         address: {
-          city: 'NYC'
-        }
+          city: 'NYC',
+        },
       },
       settings: {
-        theme: 'dark'
-      }
+        theme: 'dark',
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -1411,10 +1394,10 @@ describe('immer plugin - coverage tests', () => {
         nested: {
           value: 1,
           deep: {
-            count: 0
-          }
-        }
-      }
+            count: 0,
+          },
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -1436,11 +1419,11 @@ describe('immer plugin - coverage tests', () => {
         b: {
           c: {
             d: {
-              e: 1
-            }
-          }
-        }
-      }
+              e: 1,
+            },
+          },
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -1482,12 +1465,12 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
     // Create a store that throws when setState is called
-    const store = createStore({ count: 0 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     // The onmessage handler should be set up
     expect(mockChannel.onmessage).not.toBeNull();
@@ -1515,11 +1498,11 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
-    const store = createStore({ count: 0 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     // Trigger onmessage with invalid state data that might cause issues
     if (mockChannel.onmessage) {
@@ -1547,11 +1530,11 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
-    const store = createStore({ count: 0 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     // Trigger a state change which will try to broadcast
     // isLocalUpdate becomes true during setState, causing postMessage to be called
@@ -1574,13 +1557,13 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const store = createStore({ count: 0 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     // onInit is called during plugin installation
     expect(consoleErrorSpy).toHaveBeenCalled();
@@ -1597,11 +1580,11 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
-    const store = createStore({ count: 0 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     store.destroy();
 
@@ -1670,7 +1653,9 @@ describe('sync plugin - additional coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
     const initialState = { count: 5 };
     createStore(initialState).use(sync({ channel: 'test-channel' }));
@@ -2106,9 +2091,7 @@ describe('persist plugin - additional coverage tests', () => {
 
     // Should not throw despite sessionStorage error
     expect(() => {
-      createStore({ count: 0 }).use(
-        persist({ key: 'test', storage: sessionStorage })
-      );
+      createStore({ count: 0 }).use(persist({ key: 'test', storage: sessionStorage }));
     }).not.toThrow();
 
     delete (global as any).window;
@@ -2127,9 +2110,7 @@ describe('persist plugin - additional coverage tests', () => {
       },
     };
 
-    const store = createStore({ count: 5 }).use(
-      persist({ key: 'test', storage: sessionStorage })
-    );
+    const store = createStore({ count: 5 }).use(persist({ key: 'test', storage: sessionStorage }));
 
     // State should remain at initial value since getItem failed
     expect(store.getState()).toEqual({ count: 5 });
@@ -2151,9 +2132,7 @@ describe('persist plugin - additional coverage tests', () => {
       },
     };
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: sessionStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: sessionStorage }));
 
     // Should not throw despite setItem error
     expect(() => {
@@ -2178,9 +2157,7 @@ describe('persist plugin - additional coverage tests', () => {
       },
     };
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: sessionStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: sessionStorage }));
 
     // Should not throw despite removeItem error
     expect(() => {
@@ -2239,24 +2216,21 @@ describe('sync plugin - final coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
     // Create store - onInit is called after install
-    const store = createStore({ count: 0 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     // Wait for async onInit to complete
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     // Verify postMessage was called
     expect(mockChannel.postMessage).toHaveBeenCalled();
 
     // Verify error was logged
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      'Error requesting state:',
-      expect.any(Error)
-    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Error requesting state:', expect.any(Error));
 
     consoleErrorSpy.mockRestore();
   });
@@ -2274,7 +2248,9 @@ describe('sync plugin - final coverage tests', () => {
       onmessage: null as ((event: any) => void) | null,
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
     // Create a custom plugin that wraps setState with an error-throwing version
     const errorPlugin = {
@@ -2297,10 +2273,7 @@ describe('sync plugin - final coverage tests', () => {
     }
 
     // Error should be logged
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      'Error applying sync state:',
-      expect.any(Error)
-    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Error applying sync state:', expect.any(Error));
 
     consoleErrorSpy.mockRestore();
   });
@@ -2320,15 +2293,15 @@ describe('sync plugin - edge case coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
     const initialState = { count: 0 };
-    const store = createStore(initialState).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore(initialState).use(sync({ channel: 'test-channel' }));
 
     // Wait for async onInit
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     // postMessage should have been called from onInit
     expect(mockChannel.postMessage).toHaveBeenCalled();
@@ -2351,14 +2324,14 @@ describe('sync plugin - edge case coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
-    const store = createStore({ count: 42 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 42 }).use(sync({ channel: 'test-channel' }));
 
     // Wait for async onInit
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     // onInit should have called postMessage
     expect(postMessageCalls).toBeGreaterThan(0);
@@ -2374,14 +2347,14 @@ describe('sync plugin - edge case coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
-    const store = createStore({ count: 0 }).use(
-      sync({ channel: 'test-channel' })
-    );
+    const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     // Wait for async onInit
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     // Verify broadcastChannel was created and used
     expect(global.BroadcastChannel).toHaveBeenCalledWith('test-channel');
@@ -2509,9 +2482,7 @@ describe('persist plugin - edge case coverage tests', () => {
 
     // Should not throw when sessionStorage getItem fails
     expect(() => {
-      createStore({ count: 5 }).use(
-        persist({ key: 'test', storage: sessionStorage })
-      );
+      createStore({ count: 5 }).use(persist({ key: 'test', storage: sessionStorage }));
     }).not.toThrow();
 
     // Verify sessionStorage.getItem was called
@@ -2532,9 +2503,7 @@ describe('persist plugin - edge case coverage tests', () => {
       },
     };
 
-    const store = createStore({ count: 0 }).use(
-      persist({ key: 'test', storage: sessionStorage })
-    );
+    const store = createStore({ count: 0 }).use(persist({ key: 'test', storage: sessionStorage }));
 
     // Should not throw when setItem fails
     expect(() => {
@@ -2561,9 +2530,7 @@ describe('persist plugin - edge case coverage tests', () => {
 
     // Should not throw when removeItem fails
     expect(() => {
-      createStore({ count: 0 }).use(
-        persist({ key: 'test', storage: sessionStorage })
-      );
+      createStore({ count: 0 }).use(persist({ key: 'test', storage: sessionStorage }));
     }).not.toThrow();
 
     delete (global as any).window;
@@ -2636,18 +2603,17 @@ describe('sync plugin - final line coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
     const store = createStore({ count: 0 }).use(sync({ channel: 'test-channel' }));
 
     // Wait for onInit to complete
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     // Error should be logged (from onInit error handling)
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      'Error requesting state:',
-      expect.any(Error)
-    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Error requesting state:', expect.any(Error));
 
     consoleErrorSpy.mockRestore();
   });
@@ -2665,13 +2631,15 @@ describe('sync plugin - final line coverage tests', () => {
       removeEventListener: vi.fn(),
     };
 
-    global.BroadcastChannel = vi.fn(function () { return mockChannel; }) as any;
+    global.BroadcastChannel = vi.fn(function () {
+      return mockChannel;
+    }) as any;
 
     const initialState = { count: 5 };
     createStore(initialState).use(sync({ channel: 'test-channel' }));
 
     // Wait for onInit to complete
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     // Should have requested the other tabs' state during onInit
     expect(postedMessages.length).toBeGreaterThan(0);
@@ -2684,11 +2652,11 @@ describe('immer plugin - final line coverage tests', () => {
   it('should finalize nested objects when root is mutated directly', () => {
     const state = {
       nested: {
-        value: 1
+        value: 1,
       },
       other: {
-        count: 0
-      }
+        count: 0,
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2711,14 +2679,14 @@ describe('immer plugin - final line coverage tests', () => {
   it('should finalize all nested objects when root is in copies', () => {
     const state = {
       user: {
-        name: 'John'
+        name: 'John',
       },
       settings: {
-        theme: 'dark'
+        theme: 'dark',
       },
       data: {
-        items: [1, 2, 3]  // Array should not trigger recursive finalize
-      }
+        items: [1, 2, 3], // Array should not trigger recursive finalize
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2739,12 +2707,12 @@ describe('immer plugin - final line coverage tests', () => {
     const state = {
       data: {
         nested: {
-          value: 1
+          value: 1,
         },
         other: {
-          count: 0
-        }
-      }
+          count: 0,
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2763,12 +2731,12 @@ describe('immer plugin - final line coverage tests', () => {
     const state = {
       container: {
         child1: {
-          prop: 'a'
+          prop: 'a',
         },
         child2: {
-          prop: 'b'
-        }
-      }
+          prop: 'b',
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2786,9 +2754,9 @@ describe('immer plugin - final line coverage tests', () => {
     const state = {
       obj: {
         ownProp: {
-          value: 1
-        }
-      }
+          value: 1,
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2803,8 +2771,8 @@ describe('immer plugin - final line coverage tests', () => {
     const state = {
       data: {
         items: [1, 2, 3],
-        nested: { val: 1 }
-      }
+        nested: { val: 1 },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2820,8 +2788,8 @@ describe('immer plugin - final line coverage tests', () => {
     const state = {
       data: {
         nullProp: null,
-        nested: { val: 1 }
-      }
+        nested: { val: 1 },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2838,10 +2806,10 @@ describe('immer plugin - final line coverage tests', () => {
       level1: {
         level2: {
           level3: {
-            value: 'original'
-          }
-        }
-      }
+            value: 'original',
+          },
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2862,10 +2830,10 @@ describe('immer plugin - final line coverage tests', () => {
       user: {
         profile: {
           settings: {
-            theme: 'dark'
-          }
-        }
-      }
+            theme: 'dark',
+          },
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2885,11 +2853,11 @@ describe('immer plugin - final line coverage tests', () => {
     const state = {
       data: {
         items: [1, 2, 3],
-        meta: { count: 3 }
+        meta: { count: 3 },
       },
       config: {
-        enabled: true
-      }
+        enabled: true,
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2912,11 +2880,11 @@ describe('immer plugin - final line coverage tests', () => {
         level2: {
           level3: {
             level4: {
-              value: 1
-            }
-          }
-        }
-      }
+              value: 1,
+            },
+          },
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2937,9 +2905,9 @@ describe('immer plugin - final line coverage tests', () => {
     const state = {
       a: {
         b: {
-          c: 1
-        }
-      }
+          c: 1,
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2960,8 +2928,8 @@ describe('immer plugin - final line coverage tests', () => {
     const nestedObj = { x: 1 };
     const state = {
       container: {
-        nested: nestedObj
-      }
+        nested: nestedObj,
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2981,9 +2949,9 @@ describe('immer plugin - final line coverage tests', () => {
     const state = {
       level1: {
         level2: {
-          value: 'test'
-        }
-      }
+          value: 'test',
+        },
+      },
     };
 
     const newState = produce(state, (draft: any) => {
@@ -2997,4 +2965,3 @@ describe('immer plugin - final line coverage tests', () => {
     expect(typeof newState.level1.level2).toBe('object');
   });
 });
-

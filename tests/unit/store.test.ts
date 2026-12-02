@@ -4,7 +4,11 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { createStore, batch } from '../../src/store.js';
-import { createCounterStore, createCounterStoreWithActions, createNestedStore } from '../fixtures/test-stores.js';
+import {
+  createCounterStore,
+  createCounterStoreWithActions,
+  createNestedStore,
+} from '../fixtures/test-stores.js';
 
 describe('createStore', () => {
   it('should create a store with initial state', () => {
@@ -208,9 +212,12 @@ describe('subscribe', () => {
     const store = createStore({ count: 0, name: 'test' });
     const listener = vi.fn();
 
-    store.subscribe((state) => state.count, (...args) => {
-      listener(...args);
-    });
+    store.subscribe(
+      (state) => state.count,
+      (...args) => {
+        listener(...args);
+      }
+    );
 
     store.setState({ count: 1 });
     expect(listener).toHaveBeenCalledWith(1, 0);
@@ -500,7 +507,7 @@ describe('store - coverage tests', () => {
     store.use(badPlugin as any);
 
     // Wait for async initialization to complete
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     // Error should be logged
     expect(consoleErrorSpy).toHaveBeenCalled();
@@ -712,13 +719,10 @@ describe('store - coverage tests', () => {
     const store = createStore({ count: 0 }).use(errorPlugin as any);
 
     // Wait for async initialization
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     // Error should be logged (format: "Error in <plugin name> onInit:")
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      'Error in errorPlugin onInit:',
-      expect.any(Error)
-    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Error in errorPlugin onInit:', expect.any(Error));
 
     consoleErrorSpy.mockRestore();
   });

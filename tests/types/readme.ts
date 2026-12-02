@@ -66,7 +66,9 @@ export function coreStyles() {
     $increment: (state: { count: number }) => ({ count: state.count + 1 }),
   });
   inline.increment();
-  const fluent = createStore({ count: 0 }).action('increment', (state) => ({ count: state.count + 1 }));
+  const fluent = createStore({ count: 0 }).action('increment', (state) => ({
+    count: state.count + 1,
+  }));
   fluent.increment();
   batch(() => {
     counter.setState({ count: 1 });
@@ -74,23 +76,33 @@ export function coreStyles() {
 }
 
 export function hooks() {
-  const store = createStore({
-    count: 0,
-    a: 1,
-    b: 2,
-    name: '',
-    pageViews: 0,
-    user: null as { id: number } | null,
-    users: [] as { active: boolean }[],
-    orders: [] as { total: number }[],
-  }, {
-    increment: (s) => ({ count: s.count + 1 }),
-    decrement: (s) => ({ count: s.count - 1 }),
-  });
+  const store = createStore(
+    {
+      count: 0,
+      a: 1,
+      b: 2,
+      name: '',
+      pageViews: 0,
+      user: null as { id: number } | null,
+      users: [] as { active: boolean }[],
+      orders: [] as { total: number }[],
+    },
+    {
+      increment: (s) => ({ count: s.count + 1 }),
+      decrement: (s) => ({ count: s.count - 1 }),
+    }
+  );
   const state = useStore(store);
   const count = useStore(store, (s) => s.count);
-  const user = useStore(store, (s) => s.user, (a, b) => a?.id === b?.id);
-  const data = useStore(store, useShallow((s) => ({ a: s.a, b: s.b })));
+  const user = useStore(
+    store,
+    (s) => s.user,
+    (a, b) => a?.id === b?.id
+  );
+  const data = useStore(
+    store,
+    useShallow((s) => ({ a: s.a, b: s.b }))
+  );
   const { userCount, totalRevenue } = useStoreSelector(store, {
     userCount: (s) => s.users.length,
     totalRevenue: (s) => s.orders.reduce((sum, o) => sum + o.total, 0),
@@ -98,7 +110,11 @@ export function hooks() {
   const { increment, decrement } = useStoreActions(store, 'increment', 'decrement');
   const setState = useSetState(store);
   setState({ name: 'x' });
-  useTransientSubscribe(store, (s) => s.pageViews, (views) => analytics.track('page_view', { count: views }));
+  useTransientSubscribe(
+    store,
+    (s) => s.pageViews,
+    (views) => analytics.track('page_view', { count: views })
+  );
   const local = useCreateStore({ count: 0 });
   const inc = useAction(store, 'increment');
   return [state, count, user, data, userCount, totalRevenue, increment, decrement, local, inc];
@@ -125,9 +141,16 @@ export function slices() {
 }
 
 export function computedValues() {
-  const store = createStore({ items: [{ price: 10, qty: 2 }, { price: 20, qty: 1 }] });
+  const store = createStore({
+    items: [
+      { price: 10, qty: 2 },
+      { price: 20, qty: 1 },
+    ],
+  });
   const totalItems = computed(store, (state) => state.items.reduce((sum, i) => sum + i.qty, 0));
-  const totalPrice = computed(store, (state) => state.items.reduce((sum, i) => sum + i.price * i.qty, 0));
+  const totalPrice = computed(store, (state) =>
+    state.items.reduce((sum, i) => sum + i.price * i.qty, 0)
+  );
   const n: number = totalItems() + totalPrice();
   totalPrice.subscribe((value, prev) => console.log(`total ${prev} -> ${value}`));
   return n;
@@ -137,11 +160,17 @@ export function federation() {
   const userStore = createStore({ name: 'John' });
   const cartStore = createStore({ items: [] as string[] });
   const settingsStore = createStore({ theme: 'dark' });
-  const federation = createFederation({ user: userStore, cart: cartStore, settings: settingsStore });
+  const federation = createFederation({
+    user: userStore,
+    cart: cartStore,
+    settings: settingsStore,
+  });
   const state = federation.getState();
   console.log(state.user.name, state.cart.items, state.settings.theme);
   federation.subscribeStore('user', (userState) => console.log('User changed:', userState.name));
-  federation.subscribe((_state, _prev, changedStore) => console.log(`${String(changedStore)} changed`));
+  federation.subscribe((_state, _prev, changedStore) =>
+    console.log(`${String(changedStore)} changed`)
+  );
 }
 
 export function plugins() {
@@ -174,7 +203,13 @@ export function plugins() {
   );
 
   createStore({ count: 0 }).use(
-    logger({ level: 'debug', collapsed: true, diff: true, timestamp: true, filter: (state) => state.count > 0 })
+    logger({
+      level: 'debug',
+      collapsed: true,
+      diff: true,
+      timestamp: true,
+      filter: (state) => state.count > 0,
+    })
   );
 
   createStore({ searchTerm: '', results: [] as string[] }).use(

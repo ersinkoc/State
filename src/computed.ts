@@ -222,9 +222,7 @@ export function computed<TState, TComputed>(
   /**
    * Subscribe to computed value changes.
    */
-  const subscribe = (
-    listener: (value: TComputed, prevValue: TComputed) => void
-  ): (() => void) => {
+  const subscribe = (listener: (value: TComputed, prevValue: TComputed) => void): (() => void) => {
     if (isDestroyed) {
       throw new Error('Cannot subscribe to destroyed computed value');
     }
@@ -300,7 +298,9 @@ export function computed<TState, TComputed>(
  */
 export function combineComputed<TInputs extends Computed<any>[], TOutput>(
   computeds: [...TInputs],
-  combiner: (values: { [K in keyof TInputs]: TInputs[K] extends Computed<infer U> ? U : never }) => TOutput,
+  combiner: (values: {
+    [K in keyof TInputs]: TInputs[K] extends Computed<infer U> ? U : never;
+  }) => TOutput,
   options: Omit<ComputedOptions<any, TOutput>, 'lazy'> = {}
 ): Computed<TOutput> {
   const { equals = shallowEqual, cacheSize = 1 } = options;
@@ -376,9 +376,7 @@ export function combineComputed<TInputs extends Computed<any>[], TOutput>(
     }
   };
 
-  const subscribe = (
-    listener: (value: TOutput, prevValue: TOutput) => void
-  ): (() => void) => {
+  const subscribe = (listener: (value: TOutput, prevValue: TOutput) => void): (() => void) => {
     if (isDestroyed) {
       throw new Error('Cannot subscribe to destroyed computed value');
     }

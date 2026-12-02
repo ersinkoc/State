@@ -90,10 +90,7 @@ export interface StoreSpy<TState> {
   /** Unsubscribe from store */
   unsubscribe: () => void;
   /** Wait for a specific state condition */
-  waitFor: (
-    predicate: (state: TState) => boolean,
-    timeout?: number
-  ) => Promise<TState>;
+  waitFor: (predicate: (state: TState) => boolean, timeout?: number) => Promise<TState>;
   /** Wait for a specific number of changes */
   waitForChanges: (count: number, timeout?: number) => Promise<StateChange<TState>[]>;
 }
@@ -256,7 +253,7 @@ export function assertState<TState>(store: Store<TState>): StateAssertion<TState
         if ((state as any)[key] !== value) {
           throw new Error(
             `Expected state.${key} to be ${JSON.stringify(value)}, ` +
-            `but got ${JSON.stringify((state as any)[key])}`
+              `but got ${JSON.stringify((state as any)[key])}`
           );
         }
       }
@@ -266,16 +263,14 @@ export function assertState<TState>(store: Store<TState>): StateAssertion<TState
       if (!shallowEqual(actual, expected)) {
         throw new Error(
           `Expected selector to return ${JSON.stringify(expected)}, ` +
-          `but got ${JSON.stringify(actual)}`
+            `but got ${JSON.stringify(actual)}`
         );
       }
     },
     toMatch: (predicate) => {
       const state = store.getState();
       if (!predicate(state)) {
-        throw new Error(
-          `State did not match predicate: ${JSON.stringify(state)}`
-        );
+        throw new Error(`State did not match predicate: ${JSON.stringify(state)}`);
       }
     },
   };
@@ -336,9 +331,7 @@ export interface TestStore<TState> {
  * });
  * ```
  */
-export function createTestStore<TState>(
-  options: TestStoreOptions<TState>
-): TestStore<TState> {
+export function createTestStore<TState>(options: TestStoreOptions<TState>): TestStore<TState> {
   const { initialState, spy: enableSpy = true } = options;
 
   const store = createStore(initialState) as unknown as Store<TState>;

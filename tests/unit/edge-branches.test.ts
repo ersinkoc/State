@@ -5,7 +5,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createStore } from '../../src/store.js';
 import { logger } from '../../src/plugins/logger.js';
-import { combineSlices, createNamespacedSlice, createSlice, resetSlices } from '../../src/slices.js';
+import {
+  combineSlices,
+  createNamespacedSlice,
+  createSlice,
+  resetSlices,
+} from '../../src/slices.js';
 import { createWithMiddleware, middlewareCompat } from '../../src/compat/middleware.js';
 import { subscribeWithOptions, subscribeToMany, subscribeOnce } from '../../src/subscribe.js';
 import type { Store } from '../../src/types.js';
@@ -21,7 +26,8 @@ function fakeLogConsole() {
     group: vi.fn(),
     groupCollapsed: vi.fn(),
     groupEnd: vi.fn(),
-  } as unknown as Console & Record<'log' | 'group' | 'groupCollapsed' | 'groupEnd', ReturnType<typeof vi.fn>>;
+  } as unknown as Console &
+    Record<'log' | 'group' | 'groupCollapsed' | 'groupEnd', ReturnType<typeof vi.fn>>;
 }
 
 /** Install a plugin on a stand-in store and return its subscriber. */
@@ -53,7 +59,9 @@ describe('logger diffs', () => {
   it('logs without a diff and with expanded groups', () => {
     for (const colors of [true, false]) {
       const out = fakeLogConsole();
-      const notify = captureSubscriber(logger({ logger: out, colors, diff: false, collapsed: false }));
+      const notify = captureSubscriber(
+        logger({ logger: out, colors, diff: false, collapsed: false })
+      );
       notify({ a: 2 }, { a: 1 });
       expect(out.group).toHaveBeenCalledTimes(1);
       expect(out.groupCollapsed).not.toHaveBeenCalled();
@@ -110,7 +118,9 @@ describe('combineSlices', () => {
 
   it('resetSlices does nothing for unknown slice names', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = combineSlices(createSlice('a', () => ({ a: 1 }))) as unknown as Store<{ a: number }>;
+    const store = combineSlices(createSlice('a', () => ({ a: 1 }))) as unknown as Store<{
+      a: number;
+    }>;
     store.setState({ a: 5 });
     resetSlices(store, 'missing');
     expect(store.getState().a).toBe(5);
@@ -153,7 +163,12 @@ describe('middlewareCompat', () => {
   it('ignores middleware results that only contain functions or unchanged values', () => {
     const unchanged = createStore({ count: 1 });
     const mergeUnchanged = vi.spyOn(unchanged, 'merge');
-    unchanged.use(middlewareCompat<any>((creator) => (set, get, api) => ({ ...creator(set, get, api), helper: () => 1 })));
+    unchanged.use(
+      middlewareCompat<any>((creator) => (set, get, api) => ({
+        ...creator(set, get, api),
+        helper: () => 1,
+      }))
+    );
     expect(mergeUnchanged).not.toHaveBeenCalled();
 
     const onlyFunctions = createStore({ count: 1 });
@@ -226,7 +241,10 @@ describe('effects plugin edge cases', () => {
             },
           },
           createSimpleEffect<{ n: number }>((state, _prev, utils) => {
-            seen.push((utils.getState() as { n: number }).n, utils.onlyIfActive(() => 'active'));
+            seen.push(
+              (utils.getState() as { n: number }).n,
+              utils.onlyIfActive(() => 'active')
+            );
             utils.cancel();
             seen.push(utils.onlyIfActive(() => 'active'));
             expect(state.n).toBe((utils.getState() as { n: number }).n);
@@ -251,7 +269,11 @@ describe('effects plugin edge cases', () => {
       effects({
         onError,
         effects: [
-          { selector: (s: { n: number }) => s.n, debounce: 20, effect: (n: number) => void runs.push(n) },
+          {
+            selector: (s: { n: number }) => s.n,
+            debounce: 20,
+            effect: (n: number) => void runs.push(n),
+          },
           {
             name: 'cancelled',
             selector: (s: { n: number }) => s.n,
@@ -267,7 +289,10 @@ describe('effects plugin edge cases', () => {
     store.setState({ n: 2 });
     await vi.advanceTimersByTimeAsync(30);
     expect(runs).toEqual([2]);
-    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'not an abort' }), 'cancelled');
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'not an abort' }),
+      'cancelled'
+    );
 
     // a pending debounced run fires after the plugin was destroyed
     store.setState({ n: 3 });

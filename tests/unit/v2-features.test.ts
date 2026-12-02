@@ -6,11 +6,7 @@ import {
   subscribeToMany,
   subscribeOnce,
 } from '../../src/subscribe.js';
-import {
-  computed,
-  combineComputed,
-  memoizeSelector,
-} from '../../src/computed.js';
+import { computed, combineComputed, memoizeSelector } from '../../src/computed.js';
 import {
   createSlice,
   combineSlices,
@@ -43,12 +39,9 @@ describe('Enhanced subscription', () => {
     const store = createStore({ count: 0 });
     const listener = vi.fn();
 
-    const unsubscribe = subscribeWithOptions(
-      store,
-      (s) => s.count,
-      listener,
-      { fireImmediately: true }
-    );
+    const unsubscribe = subscribeWithOptions(store, (s) => s.count, listener, {
+      fireImmediately: true,
+    });
 
     expect(listener).toHaveBeenCalledWith(0, 0);
 
@@ -64,12 +57,7 @@ describe('Enhanced subscription', () => {
     const store = createStore({ count: 0 });
     const listener = vi.fn();
 
-    subscribeWithOptions(
-      store,
-      (s) => s.count,
-      listener,
-      { debounce: 50 }
-    );
+    subscribeWithOptions(store, (s) => s.count, listener, { debounce: 50 });
 
     store.setState({ count: 1 });
     store.setState({ count: 2 });
@@ -87,12 +75,7 @@ describe('Enhanced subscription', () => {
     const store = createStore({ count: 0 });
     const listener = vi.fn();
 
-    subscribeWithOptions(
-      store,
-      (s) => s.count,
-      listener,
-      { throttle: 50 }
-    );
+    subscribeWithOptions(store, (s) => s.count, listener, { throttle: 50 });
 
     store.setState({ count: 1 });
     expect(listener).toHaveBeenCalledWith(1, 0);
@@ -108,12 +91,7 @@ describe('Enhanced subscription', () => {
     const store = createStore({ count: 0, ready: false });
     const listener = vi.fn();
 
-    subscribeWithOptions(
-      store,
-      (s) => s.count,
-      listener,
-      { when: (s) => s.ready }
-    );
+    subscribeWithOptions(store, (s) => s.count, listener, { when: (s) => s.ready });
 
     store.setState({ count: 1 });
     expect(listener).not.toHaveBeenCalled();
@@ -153,18 +131,11 @@ describe('Enhanced subscription', () => {
     const store = createStore({ count: 0, name: 'test' });
     const listener = vi.fn();
 
-    subscribeToMany(
-      store,
-      { count: (s) => s.count, name: (s) => s.name },
-      listener
-    );
+    subscribeToMany(store, { count: (s) => s.count, name: (s) => s.name }, listener);
 
     store.setState({ count: 1 });
     // Listener receives current and previous values
-    expect(listener).toHaveBeenCalledWith(
-      { count: 1, name: 'test' },
-      { count: 0, name: 'test' }
-    );
+    expect(listener).toHaveBeenCalledWith({ count: 1, name: 'test' }, { count: 0, name: 'test' });
   });
 
   it('should subscribe once', () => {
@@ -279,10 +250,7 @@ describe('Computed values', () => {
     const total = computed(store, (s) => s.price * s.quantity);
     const tax = computed(store, (s) => s.price * s.quantity * 0.1);
 
-    const grandTotal = combineComputed(
-      [total, tax],
-      ([totalVal, taxVal]) => totalVal + taxVal
-    );
+    const grandTotal = combineComputed([total, tax], ([totalVal, taxVal]) => totalVal + taxVal);
 
     expect(grandTotal()).toBe(220);
 
@@ -409,9 +377,11 @@ describe('Logger plugin', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'groupEnd').mockImplementation(() => {});
 
-    store.use(logger({
-      filter: (state) => state.count > 0,
-    }));
+    store.use(
+      logger({
+        filter: (state) => state.count > 0,
+      })
+    );
 
     store.setState({ temp: 'test' });
     expect(consoleSpy).not.toHaveBeenCalled();
@@ -434,12 +404,16 @@ describe('Effects plugin', () => {
     const store = createStore({ userId: null as string | null, user: null });
     const effectFn = vi.fn();
 
-    store.use(effects({
-      effects: [{
-        selector: (s) => s.userId,
-        effect: effectFn,
-      }],
-    }));
+    store.use(
+      effects({
+        effects: [
+          {
+            selector: (s) => s.userId,
+            effect: effectFn,
+          },
+        ],
+      })
+    );
 
     store.setState({ userId: '123' });
     await flushMicrotasks();
@@ -451,13 +425,17 @@ describe('Effects plugin', () => {
     const store = createStore({ count: 5 });
     const effectFn = vi.fn();
 
-    store.use(effects({
-      effects: [{
-        selector: (s) => s.count,
-        effect: effectFn,
-        fireImmediately: true,
-      }],
-    }));
+    store.use(
+      effects({
+        effects: [
+          {
+            selector: (s) => s.count,
+            effect: effectFn,
+            fireImmediately: true,
+          },
+        ],
+      })
+    );
 
     expect(effectFn).toHaveBeenCalledWith(5, 5, expect.any(Object));
   });
@@ -466,15 +444,19 @@ describe('Effects plugin', () => {
     const store = createStore({ count: 0, doubled: 0 });
     let utils: any;
 
-    store.use(effects({
-      effects: [{
-        selector: (s) => s.count,
-        effect: (_val, _prev, u) => {
-          utils = u;
-        },
-        fireImmediately: true,
-      }],
-    }));
+    store.use(
+      effects({
+        effects: [
+          {
+            selector: (s) => s.count,
+            effect: (_val, _prev, u) => {
+              utils = u;
+            },
+            fireImmediately: true,
+          },
+        ],
+      })
+    );
 
     expect(utils.getState).toBeDefined();
     expect(utils.setState).toBeDefined();
@@ -488,16 +470,20 @@ describe('Effects plugin', () => {
     let cancelled = false;
     let utils: any;
 
-    store.use(effects({
-      effects: [{
-        selector: (s) => s.count,
-        effect: (_val, _prev, u) => {
-          utils = u;
-          cancelled = !u.isActive();
-        },
-        fireImmediately: true,
-      }],
-    }));
+    store.use(
+      effects({
+        effects: [
+          {
+            selector: (s) => s.count,
+            effect: (_val, _prev, u) => {
+              utils = u;
+              cancelled = !u.isActive();
+            },
+            fireImmediately: true,
+          },
+        ],
+      })
+    );
 
     expect(cancelled).toBe(false);
     expect(utils.isActive()).toBe(true);
@@ -524,8 +510,16 @@ describe('Effects plugin', () => {
   });
 
   it('should combine effects', () => {
-    const effect1 = createEffect('e1', (s: any) => s.a, () => {});
-    const effect2 = createEffect('e2', (s: any) => s.b, () => {});
+    const effect1 = createEffect(
+      'e1',
+      (s: any) => s.a,
+      () => {}
+    );
+    const effect2 = createEffect(
+      'e2',
+      (s: any) => s.b,
+      () => {}
+    );
 
     const combined = combineEffects(effect1, effect2);
     expect(combined.effects).toHaveLength(2);
@@ -545,35 +539,42 @@ describe('Effects plugin', () => {
     const store = createStore({ count: 0 });
     const errorHandler = vi.fn();
 
-    store.use(effects({
-      effects: [{
-        name: 'errorEffect',
-        selector: (s) => s.count,
-        effect: () => { throw new Error('Effect error'); },
-      }],
-      onError: errorHandler,
-    }));
+    store.use(
+      effects({
+        effects: [
+          {
+            name: 'errorEffect',
+            selector: (s) => s.count,
+            effect: () => {
+              throw new Error('Effect error');
+            },
+          },
+        ],
+        onError: errorHandler,
+      })
+    );
 
     store.setState({ count: 1 });
     await flushMicrotasks();
 
-    expect(errorHandler).toHaveBeenCalledWith(
-      expect.any(Error),
-      'errorEffect'
-    );
+    expect(errorHandler).toHaveBeenCalledWith(expect.any(Error), 'errorEffect');
   });
 
   it('should run cleanup on effect change', async () => {
     const store = createStore({ count: 0 });
     const cleanup = vi.fn();
 
-    store.use(effects({
-      effects: [{
-        selector: (s) => s.count,
-        effect: () => cleanup,
-        fireImmediately: true,
-      }],
-    }));
+    store.use(
+      effects({
+        effects: [
+          {
+            selector: (s) => s.count,
+            effect: () => cleanup,
+            fireImmediately: true,
+          },
+        ],
+      })
+    );
 
     store.setState({ count: 1 });
     await flushMicrotasks();
@@ -740,7 +741,10 @@ describe('Testing utilities', () => {
       expect(action(3, 4)).toBe(7);
 
       expect(action.callCount).toBe(2);
-      expect(action.calls).toEqual([[1, 2], [3, 4]]);
+      expect(action.calls).toEqual([
+        [1, 2],
+        [3, 4],
+      ]);
 
       action.reset();
       expect(action.callCount).toBe(0);

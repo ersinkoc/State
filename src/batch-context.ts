@@ -84,9 +84,15 @@ export function isStoreManaged(store: Store<any>): boolean {
 
 // Legacy exports for compatibility
 export const sharedBatchContext = {
-  get depth() { return batchDepth; },
-  get stores() { return batchStores; },
-  get managedStores() { return batchManagedStores; },
+  get depth() {
+    return batchDepth;
+  },
+  get stores() {
+    return batchStores;
+  },
+  get managedStores() {
+    return batchManagedStores;
+  },
 
   isBatching,
   batch<T>(store: Store<any>, fn: () => T): T {

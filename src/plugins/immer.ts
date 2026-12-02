@@ -66,7 +66,9 @@ function hasOwn(target: object, key: PropertyKey): boolean {
 function shallowCopy(base: any): any {
   if (Array.isArray(base)) return base.slice();
   // Spread defines own data properties, so an own "__proto__" key stays data.
-  return Object.getPrototypeOf(base) === null ? Object.assign(Object.create(null), base) : { ...base };
+  return Object.getPrototypeOf(base) === null
+    ? Object.assign(Object.create(null), base)
+    : { ...base };
 }
 
 function markChanged(state: DraftState): void {

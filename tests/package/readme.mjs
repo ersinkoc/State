@@ -39,7 +39,12 @@ assert.deepEqual(sliced.getState().items, []);
 assert.equal(sliced.getState().name, 'John');
 
 // Computed
-const shop = createStore({ items: [{ price: 10, qty: 2 }, { price: 20, qty: 1 }] });
+const shop = createStore({
+  items: [
+    { price: 10, qty: 2 },
+    { price: 20, qty: 1 },
+  ],
+});
 const totalItems = computed(shop, (s) => s.items.reduce((sum, i) => sum + i.qty, 0));
 const totalPrice = computed(shop, (s) => s.items.reduce((sum, i) => sum + i.price * i.qty, 0));
 assert.equal(totalItems(), 3);

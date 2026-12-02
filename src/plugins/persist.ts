@@ -27,10 +27,12 @@ interface Storage {
   key?: (index: number) => string | null;
 }
 
-declare const window: {
-  localStorage: Storage;
-  sessionStorage: Storage;
-} | undefined;
+declare const window:
+  | {
+      localStorage: Storage;
+      sessionStorage: Storage;
+    }
+  | undefined;
 
 import type { Plugin, Store } from '../types.js';
 import type { PersistOptions, StorageLike } from './types.js';

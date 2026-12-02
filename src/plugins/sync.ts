@@ -17,10 +17,12 @@
  */
 
 // Global type declarations
-declare const BroadcastChannel: {
-  prototype: BroadcastChannel;
-  new (name: string): BroadcastChannel;
-} | undefined;
+declare const BroadcastChannel:
+  | {
+      prototype: BroadcastChannel;
+      new (name: string): BroadcastChannel;
+    }
+  | undefined;
 
 interface MessageEvent {
   data: any;
@@ -38,10 +40,7 @@ interface BroadcastChannel {
   close(): void;
   onmessage: ((event: MessageEvent) => void) | null;
   onmessageerror: ((event: MessageEvent) => void) | null;
-  addEventListener(
-    type: 'message' | 'messageerror',
-    listener: (event: MessageEvent) => void
-  ): void;
+  addEventListener(type: 'message' | 'messageerror', listener: (event: MessageEvent) => void): void;
   removeEventListener(
     type: 'message' | 'messageerror',
     listener: (event: MessageEvent) => void
@@ -125,7 +124,10 @@ export function sync<TState>(options: SyncOptions = {}): Plugin<TState> {
         const control = controlMessage(data);
         if (control === 'request') {
           // A newly opened tab asks for the current state
-          post({ [SYNC_MESSAGE]: 'reply', state: toMessage(target.getState()) }, 'Error broadcasting state:');
+          post(
+            { [SYNC_MESSAGE]: 'reply', state: toMessage(target.getState()) },
+            'Error broadcasting state:'
+          );
           return;
         }
         if (control === 'reply') {

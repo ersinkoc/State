@@ -48,7 +48,9 @@ assert.equal(persisted.getState().count, 3);
 assert.equal(persisted.getState().admin, undefined);
 storage.setItem('bad', '{not json');
 const errors = [];
-createStore({ count: 0 }).use(persist({ key: 'bad', storage, onPersistError: (e) => errors.push(e) }));
+createStore({ count: 0 }).use(
+  persist({ key: 'bad', storage, onPersistError: (e) => errors.push(e) })
+);
 assert.equal(errors.length, 1);
 
 // produce keeps the base intact
@@ -65,10 +67,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const search = createStore({ q: '', r: '' }).use(
   effects({
     effects: [
-      createEffect('search', (s) => s.q, async (q, _prev, { setState }) => {
-        await sleep(q === 'slow' ? 40 : 5);
-        setState({ r: q });
-      }),
+      createEffect(
+        'search',
+        (s) => s.q,
+        async (q, _prev, { setState }) => {
+          await sleep(q === 'slow' ? 40 : 5);
+          setState({ r: q });
+        }
+      ),
     ],
   })
 );

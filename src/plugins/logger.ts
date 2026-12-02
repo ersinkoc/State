@@ -5,9 +5,11 @@
  */
 
 // Global type declarations
-declare const window: {
-  document: unknown;
-} | undefined;
+declare const window:
+  | {
+      document: unknown;
+    }
+  | undefined;
 
 import type { Plugin, Store } from '../types.js';
 
@@ -101,10 +103,7 @@ function calculateDiff<T>(prevState: T, nextState: T): Record<string, { prev: an
     return diff;
   }
 
-  const allKeys = new Set([
-    ...Object.keys(prevState),
-    ...Object.keys(nextState),
-  ]);
+  const allKeys = new Set([...Object.keys(prevState), ...Object.keys(nextState)]);
 
   for (const key of allKeys) {
     const prev = (prevState as any)[key];
@@ -155,9 +154,7 @@ function isBrowser(): boolean {
  *   }));
  * ```
  */
-export function logger<TState = unknown>(
-  options: LoggerOptions<TState> = {}
-): Plugin<TState> {
+export function logger<TState = unknown>(options: LoggerOptions<TState> = {}): Plugin<TState> {
   const {
     level = 'debug',
     logger: customLogger = console,
@@ -194,9 +191,7 @@ export function logger<TState = unknown>(
         }
 
         const now = new Date();
-        const action = typeof actionName === 'function'
-          ? actionName(state, prevState)
-          : actionName;
+        const action = typeof actionName === 'function' ? actionName(state, prevState) : actionName;
 
         // Transform states if needed
         const displayPrevState = stateTransformer ? stateTransformer(prevState) : prevState;
@@ -253,13 +248,7 @@ function logWithColors(
   if (diff && Object.keys(diff).length > 0) {
     log.log('%cdiff', `color: ${COLORS.action}; font-weight: bold;`);
     for (const [key, { prev, next }] of Object.entries(diff)) {
-      log.log(
-        `  %c${key}:`,
-        `color: ${COLORS.diff.changed};`,
-        prev,
-        '→',
-        next
-      );
+      log.log(`  %c${key}:`, `color: ${COLORS.diff.changed};`, prev, '→', next);
     }
   }
 

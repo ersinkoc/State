@@ -184,14 +184,11 @@ describe('useStore - coverage tests', () => {
   // Test lines 74-75, 77-78: ref updates
   it('should update selector ref when selector changes', () => {
     const store = createStore({ count: 0, name: 'test' });
-    const { result, rerender } = renderHook(
-      ({ selector }) => useStore(store, selector),
-      {
-        initialProps: {
-          selector: (s: any) => s.count,
-        },
-      }
-    );
+    const { result, rerender } = renderHook(({ selector }) => useStore(store, selector), {
+      initialProps: {
+        selector: (s: any) => s.count,
+      },
+    });
 
     expect(result.current).toBe(0);
 
@@ -251,12 +248,9 @@ describe('useAction - coverage tests', () => {
       $decrement: (state: { count: number }) => ({ count: state.count - 1 }),
     });
 
-    const { result, rerender } = renderHook(
-      ({ actionName }) => useAction(store, actionName),
-      {
-        initialProps: { actionName: 'increment' },
-      }
-    );
+    const { result, rerender } = renderHook(({ actionName }) => useAction(store, actionName), {
+      initialProps: { actionName: 'increment' },
+    });
 
     expect(typeof result.current).toBe('function');
 
@@ -321,9 +315,7 @@ describe('useStoreActions', () => {
       $reset: () => ({ count: 0 }),
     });
 
-    const { result } = renderHook(() =>
-      useStoreActions(store, 'increment', 'decrement', 'reset')
-    );
+    const { result } = renderHook(() => useStoreActions(store, 'increment', 'decrement', 'reset'));
 
     expect(typeof result.current.increment).toBe('function');
     expect(typeof result.current.decrement).toBe('function');
@@ -337,9 +329,7 @@ describe('useStoreActions', () => {
       $decrement: (state: { count: number }) => ({ count: state.count - 1 }),
     });
 
-    const { result } = renderHook(() =>
-      useStoreActions(store, 'increment', 'decrement')
-    );
+    const { result } = renderHook(() => useStoreActions(store, 'increment', 'decrement'));
 
     act(() => {
       result.current.increment();
@@ -358,9 +348,7 @@ describe('useStoreActions', () => {
       $increment: (state: { count: number }) => ({ count: state.count + 1 }),
     });
 
-    const { result, rerender } = renderHook(() =>
-      useStoreActions(store, 'increment')
-    );
+    const { result, rerender } = renderHook(() => useStoreActions(store, 'increment'));
 
     const firstAction = result.current.increment;
 
@@ -379,10 +367,9 @@ describe('useStoreActions', () => {
       $increment: (state: { count: number }) => ({ count: state.count + 2 }),
     });
 
-    const { result, rerender } = renderHook(
-      ({ store }) => useStoreActions(store, 'increment'),
-      { initialProps: { store: store1 } }
-    );
+    const { result, rerender } = renderHook(({ store }) => useStoreActions(store, 'increment'), {
+      initialProps: { store: store1 },
+    });
 
     act(() => {
       result.current.increment();
@@ -401,7 +388,10 @@ describe('useStoreActions', () => {
 describe('useStoreSelector', () => {
   it('should select multiple values with named selectors', () => {
     const store = createStore({
-      users: [{ id: 1, active: true }, { id: 2, active: false }],
+      users: [
+        { id: 1, active: true },
+        { id: 2, active: false },
+      ],
       orders: [{ total: 100 }, { total: 200 }],
     });
 
@@ -471,14 +461,11 @@ describe('useStoreSelector', () => {
   it('should update selectors ref when selectors object changes', () => {
     const store = createStore({ a: 1, b: 2 });
 
-    const { result, rerender } = renderHook(
-      ({ selectors }) => useStoreSelector(store, selectors),
-      {
-        initialProps: {
-          selectors: { value: (s: any) => s.a },
-        },
-      }
-    );
+    const { result, rerender } = renderHook(({ selectors }) => useStoreSelector(store, selectors), {
+      initialProps: {
+        selectors: { value: (s: any) => s.a },
+      },
+    });
 
     expect(result.current.value).toBe(1);
 
@@ -496,11 +483,7 @@ describe('useTransientSubscribe', () => {
 
     renderHook(() => {
       renderCount();
-      useTransientSubscribe(
-        store,
-        (s: any) => s.count,
-        callback
-      );
+      useTransientSubscribe(store, (s: any) => s.count, callback);
     });
 
     act(() => {
@@ -518,13 +501,7 @@ describe('useTransientSubscribe', () => {
     const store = createStore({ count: 0 });
     const callback = vi.fn();
 
-    renderHook(() =>
-      useTransientSubscribe(
-        store,
-        (s: any) => s.count,
-        callback
-      )
-    );
+    renderHook(() => useTransientSubscribe(store, (s: any) => s.count, callback));
 
     act(() => {
       store.setState({ count: 1 });
@@ -565,11 +542,7 @@ describe('useTransientSubscribe', () => {
     const callback = vi.fn();
 
     const { unmount } = renderHook(() =>
-      useTransientSubscribe(
-        store,
-        (s: any) => s.count,
-        callback
-      )
+      useTransientSubscribe(store, (s: any) => s.count, callback)
     );
 
     unmount();
@@ -588,12 +561,7 @@ describe('useTransientSubscribe', () => {
     const callback2 = vi.fn();
 
     const { rerender } = renderHook(
-      ({ callback }) =>
-        useTransientSubscribe(
-          store,
-          (s: any) => s.count,
-          callback
-        ),
+      ({ callback }) => useTransientSubscribe(store, (s: any) => s.count, callback),
       { initialProps: { callback: callback1 } }
     );
 
@@ -663,10 +631,9 @@ describe('useSetState', () => {
     const store1 = createStore({ count: 0 });
     const store2 = createStore({ count: 10 });
 
-    const { result, rerender } = renderHook(
-      ({ store }) => useSetState(store),
-      { initialProps: { store: store1 } }
-    );
+    const { result, rerender } = renderHook(({ store }) => useSetState(store), {
+      initialProps: { store: store1 },
+    });
 
     act(() => {
       result.current({ count: 5 });
@@ -687,7 +654,10 @@ describe('useSetState', () => {
 describe('useShallow', () => {
   it('should select with shallow equality', () => {
     const store = createStore({
-      users: [{ id: 1, name: 'Alice' }, { id: 2, name: 'Bob' }],
+      users: [
+        { id: 1, name: 'Alice' },
+        { id: 2, name: 'Bob' },
+      ],
       other: 'data',
     });
 

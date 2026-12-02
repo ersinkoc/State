@@ -365,10 +365,7 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
  * const total = getCartTotal();
  * ```
  */
-export function createFederatedSelector<
-  Stores extends Record<string, Store<any>>,
-  R
->(
+export function createFederatedSelector<Stores extends Record<string, Store<any>>, R>(
   federation: Federation<Stores>,
   selector: (state: FederatedState<Stores>) => R
 ): () => R {
@@ -401,10 +398,7 @@ export function createFederatedSelector<
  * });
  * ```
  */
-export function createFederatedComputed<
-  Stores extends Record<string, Store<any>>,
-  R
->(
+export function createFederatedComputed<Stores extends Record<string, Store<any>>, R>(
   federation: Federation<Stores>,
   selector: (state: FederatedState<Stores>) => R,
   equalityFn: (a: R, b: R) => boolean = Object.is

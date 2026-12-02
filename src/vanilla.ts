@@ -34,11 +34,7 @@ export {
 export type { SubscribeOptions } from './subscribe.js';
 
 // Computed values
-export {
-  computed,
-  combineComputed,
-  memoizeSelector,
-} from './computed.js';
+export { computed, combineComputed, memoizeSelector } from './computed.js';
 export type { Computed, ComputedOptions } from './computed.js';
 
 // Slices pattern
@@ -49,12 +45,7 @@ export {
   extendStore,
   resetSlices,
 } from './slices.js';
-export type {
-  SetSlice,
-  GetSlice,
-  SliceCreator,
-  SliceDefinition,
-} from './slices.js';
+export type { SetSlice, GetSlice, SliceCreator, SliceDefinition } from './slices.js';
 
 // Store Federation
 export {

@@ -24,7 +24,10 @@ export default [
     // Repo policy kept from 1.x: tests create stores/arguments only for their side effects.
     files: ['tests/**/*.ts'],
     rules: {
-      '@typescript-eslint/no-unused-vars': ['error', { args: 'none', vars: 'local', varsIgnorePattern: '^(_|store$)' }],
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { args: 'none', vars: 'local', varsIgnorePattern: '^(_|store$)' },
+      ],
       '@typescript-eslint/no-unused-expressions': 'off',
       // Tests widen literals on purpose (`null as unknown` seeds a field typed later);
       // the rule misreads those casts as no-ops.

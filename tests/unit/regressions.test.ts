@@ -91,7 +91,10 @@ describe('subscriber semantics', () => {
     store.subscribe(() => {
       if (store.getState().v === 1) store.setState({ v: 2 });
     });
-    store.subscribe((s) => s.v, (v) => seen.push(v));
+    store.subscribe(
+      (s) => s.v,
+      (v) => seen.push(v)
+    );
 
     store.setState({ v: 1 });
 
@@ -116,7 +119,10 @@ describe('subscriber semantics', () => {
     const store = createStore<{ v: { a: number } | null }>({ v: { a: 1 } });
     const plain = vi.fn();
     const selected = vi.fn();
-    store.subscribe((s) => s.v!.a, () => {});
+    store.subscribe(
+      (s) => s.v!.a,
+      () => {}
+    );
     store.subscribe((s) => s.v, selected);
     store.subscribe(plain);
 
@@ -196,7 +202,10 @@ describe('prototype pollution', () => {
     expect(store.getState().x).toBeUndefined();
     expect(Object.getPrototypeOf(store.getState())).toBe(Object.prototype);
 
-    const merged = deepMerge({ a: 1 } as Record<string, unknown>, payload) as Record<string, unknown>;
+    const merged = deepMerge({ a: 1 } as Record<string, unknown>, payload) as Record<
+      string,
+      unknown
+    >;
     expect(merged.x).toBeUndefined();
     expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
 
@@ -268,8 +277,12 @@ describe('immer / produce', () => {
 describe('sync', () => {
   it('broadcasts local changes to other instances on the channel', async () => {
     const channel = `sync-regression-${Math.random()}`;
-    const a = createStore({ n: 0, $inc: (s: { n: number }) => ({ n: s.n + 1 }) }).use(sync({ channel }));
-    const b = createStore({ n: 0, $inc: (s: { n: number }) => ({ n: s.n + 1 }) }).use(sync({ channel }));
+    const a = createStore({ n: 0, $inc: (s: { n: number }) => ({ n: s.n + 1 }) }).use(
+      sync({ channel })
+    );
+    const b = createStore({ n: 0, $inc: (s: { n: number }) => ({ n: s.n + 1 }) }).use(
+      sync({ channel })
+    );
     await sleep(30);
     a.setState({ n: 5 });
     await sleep(60);
@@ -289,12 +302,16 @@ describe('effects', () => {
     const store = createStore({ q: '', r: '' }).use(
       effects({
         effects: [
-          createEffect('search', (s: { q: string }) => s.q, async (q, _prev, utils) => {
-            signals.push(utils.signal);
-            await sleep(q === 'slow' ? 60 : 10);
-            log.push(`${q}:${utils.isActive()}`);
-            utils.setState({ r: q });
-          }),
+          createEffect(
+            'search',
+            (s: { q: string }) => s.q,
+            async (q, _prev, utils) => {
+              signals.push(utils.signal);
+              await sleep(q === 'slow' ? 60 : 10);
+              log.push(`${q}:${utils.isActive()}`);
+              utils.setState({ r: q });
+            }
+          ),
         ],
       })
     );
@@ -317,7 +334,12 @@ describe('effects', () => {
     const store = createStore({ a: 0, b: 0 }).use(
       effects({
         effects: [
-          createEffect('c', (s: { a: number; b: number }) => s.a, () => cleanup, { fireImmediately: true }),
+          createEffect(
+            'c',
+            (s: { a: number; b: number }) => s.a,
+            () => cleanup,
+            { fireImmediately: true }
+          ),
           createEffect('d', (s: { a: number; b: number }) => s.b, debounced, { debounce: 20 }),
         ],
       })
@@ -334,10 +356,14 @@ describe('effects', () => {
     const store = createStore({ q: '' }).use(
       effects({
         effects: [
-          createEffect('e', (s: { q: string }) => s.q, async (q) => {
-            await sleep(q === 'slow' ? 40 : 5);
-            return () => cleanups.push(q);
-          }),
+          createEffect(
+            'e',
+            (s: { q: string }) => s.q,
+            async (q) => {
+              await sleep(q === 'slow' ? 40 : 5);
+              return () => cleanups.push(q);
+            }
+          ),
         ],
       })
     );
@@ -359,16 +385,17 @@ describe('devtools', () => {
     let handler: (message: unknown) => void = () => {};
     const send = vi.fn();
     const unsubscribe = vi.fn();
-    (window as unknown as { __REDUX_DEVTOOLS_EXTENSION__: unknown }).__REDUX_DEVTOOLS_EXTENSION__ = {
-      connect: () => ({
-        init: vi.fn(),
-        send,
-        subscribe: (h: (message: unknown) => void) => {
-          handler = h;
-          return unsubscribe;
-        },
-      }),
-    };
+    (window as unknown as { __REDUX_DEVTOOLS_EXTENSION__: unknown }).__REDUX_DEVTOOLS_EXTENSION__ =
+      {
+        connect: () => ({
+          init: vi.fn(),
+          send,
+          subscribe: (h: (message: unknown) => void) => {
+            handler = h;
+            return unsubscribe;
+          },
+        }),
+      };
     const store = createStore({ count: 0 }).use(devtools());
     store.setState({ count: 1 });
     store.setState({ count: 2 });
@@ -390,7 +417,8 @@ describe('devtools', () => {
 
     store.destroy();
     expect(unsubscribe).toHaveBeenCalled();
-    delete (window as unknown as { __REDUX_DEVTOOLS_EXTENSION__?: unknown }).__REDUX_DEVTOOLS_EXTENSION__;
+    delete (window as unknown as { __REDUX_DEVTOOLS_EXTENSION__?: unknown })
+      .__REDUX_DEVTOOLS_EXTENSION__;
   });
 });
 
@@ -426,7 +454,9 @@ describe('computed', () => {
 
 describe('selector plugin', () => {
   it('returns a new snapshot per state change and keeps state keys enumerable', () => {
-    const store = createStore({ a: 1, dbl: 0 }).use(selector({ selectors: { dbl: (s) => s.a * 2 } }));
+    const store = createStore({ a: 1, dbl: 0 }).use(
+      selector({ selectors: { dbl: (s) => s.a * 2 } })
+    );
     const first = store.getState();
     expect(store.getState()).toBe(first);
     store.setState({ a: 2 });
@@ -438,7 +468,9 @@ describe('selector plugin', () => {
   });
 
   it('useStore re-renders on full-state subscriptions', () => {
-    const store = createStore({ a: 1, dbl: 0 }).use(selector({ selectors: { dbl: (s) => s.a * 2 } }));
+    const store = createStore({ a: 1, dbl: 0 }).use(
+      selector({ selectors: { dbl: (s) => s.a * 2 } })
+    );
     const { result } = renderHook(() => useStore(store));
     act(() => store.setState({ a: 3 }));
     expect(result.current.dbl).toBe(6);
@@ -484,7 +516,11 @@ describe('React bindings', () => {
     let renders = 0;
     renderHook(() => {
       renders++;
-      return useStore(store, (s) => s.user, (x, y) => x.id === y.id);
+      return useStore(
+        store,
+        (s) => s.user,
+        (x, y) => x.id === y.id
+      );
     });
     const before = renders;
     act(() => store.setState({ user: { id: 1, seen: 1 } }));
@@ -549,7 +585,9 @@ describe('resetSlices', () => {
 describe('history inside batch', () => {
   it('undo inside batch() is not recorded as a new change', async () => {
     const { history } = await import('../../src/index.js');
-    const store = createStore({ n: 0 }).use(history()) as ReturnType<typeof createStore<{ n: number }>> & {
+    const store = createStore({ n: 0 }).use(history()) as ReturnType<
+      typeof createStore<{ n: number }>
+    > & {
       undo(): void;
       canRedo(): boolean;
     };

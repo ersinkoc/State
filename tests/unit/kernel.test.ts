@@ -403,6 +403,8 @@ describe('Kernel - coverage tests', () => {
     void kernel.destroy();
 
     // Listeners should be cleared
-    expect((kernel.eventBus as unknown as { listeners: Map<string, unknown> }).listeners.size).toBe(0);
+    expect((kernel.eventBus as unknown as { listeners: Map<string, unknown> }).listeners.size).toBe(
+      0
+    );
   });
 });

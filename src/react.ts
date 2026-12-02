@@ -76,7 +76,12 @@ export function useStore<TState, TSelected = TState>(
     const state = store.getState();
     const currentSelector = selectorRef.current;
     const cache = cacheRef.current;
-    if (cache && cache.store === store && cache.state === state && cache.selector === currentSelector) {
+    if (
+      cache &&
+      cache.store === store &&
+      cache.state === state &&
+      cache.selector === currentSelector
+    ) {
       return cache.selected;
     }
     const next = currentSelector(state);
@@ -88,7 +93,10 @@ export function useStore<TState, TSelected = TState>(
     return next;
   }, [store]);
 
-  const subscribe = useCallback((callback: () => void) => store.subscribe(() => callback()), [store]);
+  const subscribe = useCallback(
+    (callback: () => void) => store.subscribe(() => callback()),
+    [store]
+  );
 
   const selectedState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
@@ -311,10 +319,7 @@ function shallowCompareObjects<T extends object>(a: T, b: T): boolean {
  * }
  * ```
  */
-export function useStoreActions<
-  TState,
-  TKeys extends string[]
->(
+export function useStoreActions<TState, TKeys extends string[]>(
   store: Store<TState>,
   ...actionNames: TKeys
 ): { [K in TKeys[number]]: (...args: any[]) => any } {
@@ -370,10 +375,7 @@ export function useStoreActions<
  * }
  * ```
  */
-export function useStoreSelector<
-  TState,
-  TSelectors extends Record<string, Selector<TState, any>>
->(
+export function useStoreSelector<TState, TSelectors extends Record<string, Selector<TState, any>>>(
   store: Store<TState>,
   selectors: TSelectors
 ): { [K in keyof TSelectors]: ReturnType<TSelectors[K]> } {
@@ -381,35 +383,38 @@ export function useStoreSelector<
 
   // A new selectors object gives a new combined selector (so useStore
   // recomputes); the previous result is reused while every value is equal.
-  const combinedSelector = useCallback((state: TState) => {
-    const keys = Object.keys(selectors);
-    const result: any = {};
+  const combinedSelector = useCallback(
+    (state: TState) => {
+      const keys = Object.keys(selectors);
+      const result: any = {};
 
-    for (const key of keys) {
-      const selector = selectors[key];
-      if (selector) {
-        result[key] = selector(state);
-      }
-    }
-
-    // Check if result is equal to previous (shallow compare each key)
-    const prev = prevResultRef.current;
-    if (prev !== null && Object.keys(prev).length === keys.length) {
-      let isEqual = true;
       for (const key of keys) {
-        if (!(key in prev) || !shallowEqual(prev[key], result[key])) {
-          isEqual = false;
-          break;
+        const selector = selectors[key];
+        if (selector) {
+          result[key] = selector(state);
         }
       }
-      if (isEqual) {
-        return prev;
-      }
-    }
 
-    prevResultRef.current = result;
-    return result;
-  }, [selectors]);
+      // Check if result is equal to previous (shallow compare each key)
+      const prev = prevResultRef.current;
+      if (prev !== null && Object.keys(prev).length === keys.length) {
+        let isEqual = true;
+        for (const key of keys) {
+          if (!(key in prev) || !shallowEqual(prev[key], result[key])) {
+            isEqual = false;
+            break;
+          }
+        }
+        if (isEqual) {
+          return prev;
+        }
+      }
+
+      prevResultRef.current = result;
+      return result;
+    },
+    [selectors]
+  );
 
   return useStore(store, combinedSelector);
 }

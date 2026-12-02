@@ -16,7 +16,10 @@ assert.equal(store.getState().count, 2);
 assert.equal(calls, 1);
 
 // The global build loads without React, `process` or `require`.
-const iife = path.join(path.dirname(require.resolve('@oxog/state/package.json')), 'dist/iife/index.global.js');
+const iife = path.join(
+  path.dirname(require.resolve('@oxog/state/package.json')),
+  'dist/iife/index.global.js'
+);
 const context = vm.createContext({ console });
 vm.runInContext(fs.readFileSync(iife, 'utf8'), context);
 const globalStore = context.OxogState.createStore({ n: 1 }, { double: (s) => ({ n: s.n * 2 }) });

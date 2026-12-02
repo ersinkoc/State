@@ -94,11 +94,7 @@ export class Kernel {
    * @throws {StoreError} If the plugin is invalid, already registered, has missing
    *   dependencies or its install function throws
    */
-  register<TState>(
-    plugin: Plugin<TState>,
-    options: unknown,
-    store: Store<TState>
-  ): void {
+  register<TState>(plugin: Plugin<TState>, options: unknown, store: Store<TState>): void {
     // Validate plugin
     if (!plugin.name || !plugin.version || typeof plugin.install !== 'function') {
       throw new StoreError(

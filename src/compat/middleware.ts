@@ -49,11 +49,7 @@ export type StateCreatorFn<T, _Mps extends unknown[] = [], _Mcs extends unknown[
 /**
  * Generic Middleware type.
  */
-export type MiddlewareFn<
-  T,
-  Mps extends unknown[] = [],
-  Mcs extends unknown[] = []
-> = (
+export type MiddlewareFn<T, Mps extends unknown[] = [], Mcs extends unknown[] = []> = (
   creator: StateCreatorFn<T, Mps, Mcs>
 ) => StateCreatorFn<T, Mps, Mcs>;
 
@@ -193,7 +189,6 @@ export function middlewareCompat<T>(
 export function createWithMiddleware<T extends object>(
   creator: StateCreatorFn<T>
 ): MiddlewareStoreApi<T> & { use: (plugin: Plugin<T>) => MiddlewareStoreApi<T> } {
-
   // Create temporary state holder
   let currentState: T | null = null;
   let storeRef: Store<T> | null = null;
@@ -297,9 +292,7 @@ export function createWithMiddleware<T extends object>(
  */
 export function createSimpleMiddleware<T>(
   name: string,
-  enhancer: (
-    creator: StateCreatorFn<T>
-  ) => StateCreatorFn<T>
+  enhancer: (creator: StateCreatorFn<T>) => StateCreatorFn<T>
 ): MiddlewareFn<T> {
   const middleware = enhancer as MiddlewareFn<T>;
   // Add name for debugging
@@ -327,9 +320,7 @@ export function createSimpleMiddleware<T>(
  *   .use(middlewareCompat(composedMiddleware));
  * ```
  */
-export function compose<T>(
-  ...middlewares: MiddlewareFn<T>[]
-): MiddlewareFn<T> {
+export function compose<T>(...middlewares: MiddlewareFn<T>[]): MiddlewareFn<T> {
   return (creator) => {
     return middlewares.reduceRight((acc, middleware) => {
       return middleware(acc);
@@ -362,9 +353,17 @@ export type ZustandSubscribe<T> = MiddlewareSubscribe<T>;
 /** @deprecated Use MiddlewareStoreApi instead */
 export type ZustandStoreApi<T> = MiddlewareStoreApi<T>;
 /** @deprecated Use StateCreatorFn instead */
-export type ZustandStateCreator<T, Mps extends unknown[] = [], Mcs extends unknown[] = []> = StateCreatorFn<T, Mps, Mcs>;
+export type ZustandStateCreator<
+  T,
+  Mps extends unknown[] = [],
+  Mcs extends unknown[] = [],
+> = StateCreatorFn<T, Mps, Mcs>;
 /** @deprecated Use MiddlewareFn instead */
-export type ZustandMiddleware<T, Mps extends unknown[] = [], Mcs extends unknown[] = []> = MiddlewareFn<T, Mps, Mcs>;
+export type ZustandMiddleware<
+  T,
+  Mps extends unknown[] = [],
+  Mcs extends unknown[] = [],
+> = MiddlewareFn<T, Mps, Mcs>;
 /** @deprecated Use toMiddlewareApi instead */
 export const toZustandApi = toMiddlewareApi;
 /** @deprecated Use middlewareCompat instead */

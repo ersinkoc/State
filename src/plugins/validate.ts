@@ -158,11 +158,7 @@ function extractPaths<T>(state: T, paths: Array<keyof T>): Partial<T> {
 /**
  * Validate state using the provided schema.
  */
-function validateState<T>(
-  state: T,
-  schema: Schema<T>,
-  paths?: Array<keyof T>
-): ValidationResult {
+function validateState<T>(state: T, schema: Schema<T>, paths?: Array<keyof T>): ValidationResult {
   const stateToValidate = paths ? extractPaths(state, paths) : state;
 
   // Custom validator function
@@ -173,9 +169,7 @@ function validateState<T>(
     if (typeof result === 'boolean') {
       return {
         valid: result,
-        errors: result
-          ? []
-          : [{ path: [], message: 'Validation failed' }],
+        errors: result ? [] : [{ path: [], message: 'Validation failed' }],
       };
     }
 
@@ -318,9 +312,7 @@ function validateState<T>(
  *   }));
  * ```
  */
-export function validate<TState>(
-  options: ValidateOptions<TState>
-): Plugin<TState> {
+export function validate<TState>(options: ValidateOptions<TState>): Plugin<TState> {
   const {
     schema,
     on = 'change',
