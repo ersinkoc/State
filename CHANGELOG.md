@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A selector that returns a `Date`, `Map` or `Set` never notified when the value changed:
+  `shallowEqual`, the default equality of `subscribe(selector, listener)`, `useStore`,
+  `effects` and `computed`, compared only own enumerable keys, so every `Date` (and every
+  `Map`, `Set` or `RegExp`) was equal to any other one, and `{}` was equal to `[]`.
+  `shallowEqual` and `deepEqual` now compare dates by time, regular expressions by source
+  and flags, maps by entries and sets by members, and objects of different kinds
+  (different prototypes) are never equal.
+
 ## [1.5.2] - 2026-12-02
 
 ### Fixed

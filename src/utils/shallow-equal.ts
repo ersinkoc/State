@@ -1,3 +1,5 @@
+import { compareObjects } from './compare-objects.js';
+
 /**
  * Shallow equality check for two values.
  *
@@ -25,6 +27,13 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
   // If either is not an object (or is null), not equal
   if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) {
     return false;
+  }
+
+  // Date, RegExp, Map and Set keep their contents outside own keys, and objects of
+  // different kinds ({} vs [] or a Map) are never equal.
+  const special = compareObjects(a, b, Object.is);
+  if (special !== undefined) {
+    return special;
   }
 
   // Compare keys

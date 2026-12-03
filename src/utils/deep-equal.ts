@@ -1,3 +1,5 @@
+import { compareObjects } from './compare-objects.js';
+
 /**
  * Deep equality check for two values.
  *
@@ -26,6 +28,12 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   // If either is null or not an object, not equal
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
     return false;
+  }
+
+  // Date, RegExp, Map and Set (contents outside own keys), and objects of different kinds
+  const special = compareObjects(a, b, deepEqual);
+  if (special !== undefined) {
+    return special;
   }
 
   // Array comparison
