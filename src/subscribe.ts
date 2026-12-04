@@ -6,6 +6,7 @@
 
 import type { Store, Selector, EqualityFn, Listener } from './types.js';
 import { shallowEqual } from './utils/index.js';
+import { withoutUndefined } from './utils/internal.js';
 
 /**
  * Options for enhanced subscriptions.
@@ -240,7 +241,7 @@ export function createSubscriber<TState = any>(
   ) => {
     return subscribeWithOptions(store, selector, listener, {
       ...defaultOptions,
-      ...options,
+      ...withoutUndefined(options),
     });
   };
 }

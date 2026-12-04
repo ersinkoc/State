@@ -10,6 +10,7 @@
 import type { Store, Selector } from './types.js';
 import { createStore } from './store.js';
 import { shallowEqual } from './utils/index.js';
+import { setTimeoutUnlessInfinite } from './utils/internal.js';
 
 /**
  * Mock storage for testing persist plugin.
@@ -161,7 +162,7 @@ export function spyOnStore<TState>(store: Store<TState>): StoreSpy<TState> {
         waiters.push(waiter);
 
         // Set timeout
-        const timeoutId = setTimeout(() => {
+        const timeoutId = setTimeoutUnlessInfinite(() => {
           const index = waiters.indexOf(waiter);
           if (index >= 0) {
             waiters.splice(index, 1);
@@ -206,7 +207,7 @@ export function spyOnStore<TState>(store: Store<TState>): StoreSpy<TState> {
         }, 10);
 
         // Set timeout
-        const timeoutId = setTimeout(() => {
+        const timeoutId = setTimeoutUnlessInfinite(() => {
           clearInterval(intervalId);
           reject(new Error(`waitForChanges timeout after ${timeout}ms`));
         }, timeout);

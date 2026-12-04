@@ -8,6 +8,7 @@
  */
 
 import type { Store } from './types.js';
+import { setTimeoutUnlessInfinite } from './utils/internal.js';
 
 /**
  * Extract state type from a Store.
@@ -476,7 +477,7 @@ export function waitForFederated<Stores extends Record<string, Store<any>>>(
     };
 
     if (timeout) {
-      timeoutId = setTimeout(() => {
+      timeoutId = setTimeoutUnlessInfinite(() => {
         cleanup();
         reject(new Error(`waitForFederated timed out after ${timeout}ms`));
       }, timeout);

@@ -12,6 +12,7 @@ declare const window:
   | undefined;
 
 import type { Plugin, Store } from '../types.js';
+import { withoutUndefined } from '../utils/internal.js';
 
 /**
  * Log level for filtering messages.
@@ -313,5 +314,5 @@ function logPlain(
 export function createLogger<TState = unknown>(
   defaultOptions: LoggerOptions<TState> = {}
 ): (options?: LoggerOptions<TState>) => Plugin<TState> {
-  return (options = {}) => logger({ ...defaultOptions, ...options });
+  return (options = {}) => logger({ ...defaultOptions, ...withoutUndefined(options) });
 }

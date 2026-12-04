@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `shallowEqual` and `deepEqual` now compare dates by time, regular expressions by source
   and flags, maps by entries and sets by members, and objects of different kinds
   (different prototypes) are never equal.
+- Presets made with `createLogger()` or `createSubscriber()` were replaced by options passed
+  explicitly as `undefined`: `createLogger({ enabled: false })({ enabled: undefined })` logged
+  anyway (for example a production logger wrapped by a component forwarding its own optional
+  prop), and `createSubscriber({ debounce: 100 })(..., { debounce: undefined })` notified on
+  every change. Options passed as `undefined` now keep the preset.
+- `waitForFederated(federation, predicate, Infinity)` and `spyOnStore(store).waitFor(predicate,
+  Infinity)` / `waitForChanges(count, Infinity)` rejected with a timeout after about 1 ms,
+  because timers clamp `Infinity` (and any delay above 2147483647 ms) to ~1 ms. `Infinity` now
+  means no timeout, and larger finite timeouts are capped at the timer limit.
 
 ## [1.5.2] - 2026-12-02
 
