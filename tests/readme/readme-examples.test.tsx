@@ -450,6 +450,47 @@ describe('README examples', () => {
     ]);
   });
 
+  it('Store Federation: async transactions', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const userStore = createStore({ name: 'John' });
+    const cartStore = createStore({ items: [] as string[] });
+    const federation = createFederation({ user: userStore, cart: cartStore });
+    // README:begin
+    // Sequential: each transaction has its own snapshot and rollback
+    await federation.transactionAsync(async ({ cart }) => {
+      cart.setState({ items: ['book'] });
+    });
+    await federation.transactionAsync(async ({ user }) => {
+      user.setState({ name: 'Jane' });
+    });
+
+    // Or queue transactions started from different places
+    let queue = Promise.resolve();
+    function runTransaction(fn: Parameters<typeof federation.transactionAsync>[0]) {
+      const run = queue.then(() => federation.transactionAsync(fn));
+      queue = run.catch(() => {});
+      return run;
+    }
+    // README:end
+    expect(cartStore.getState().items).toEqual(['book']);
+    expect(userStore.getState().name).toBe('Jane');
+
+    // Queued: the failing transaction rolls back only its own changes
+    const failing = runTransaction(async ({ cart }) => {
+      cart.setState({ items: [] });
+      await Promise.resolve();
+      throw new Error('failed');
+    });
+    const next = runTransaction(async ({ user }) => {
+      user.setState({ name: 'Ann' });
+    });
+    await expect(failing).rejects.toThrow('failed');
+    await next;
+    expect(cartStore.getState().items).toEqual(['book']);
+    expect(userStore.getState().name).toBe('Ann');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('Persist', async () => {
     const logs = captureLogs();
     localStorage.setItem('my-app', JSON.stringify({ state: { count: 5 }, version: 1 }));
@@ -743,8 +784,8 @@ describe('README drift guard', () => {
       const code = normalize(block);
       if (code !== '') expect(reproduced, code.slice(0, 60)).toContain(code);
     }
-    expect(blocks).toHaveLength(26);
-    expect(reproduced).toHaveLength(25);
+    expect(blocks).toHaveLength(27);
+    expect(reproduced).toHaveLength(26);
   });
 
   it('every name a README block imports is exported by that entry point', async () => {

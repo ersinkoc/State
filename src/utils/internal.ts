@@ -28,3 +28,19 @@ export function setTimeoutUnlessInfinite(
   if (ms === Infinity) return undefined;
   return setTimeout(callback, Math.min(ms, MAX_TIMER_DELAY));
 }
+
+// Declared locally so the source does not depend on Node typings.
+declare const process: { env: Record<string, string | undefined> };
+
+/**
+ * Whether development-only warnings are enabled: everywhere except
+ * `NODE_ENV=production`. `process.env.NODE_ENV` is written out in full so
+ * bundlers can replace it; without `process` (and no replacement) it is off.
+ */
+export function isDevelopment(): boolean {
+  try {
+    return process.env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+}

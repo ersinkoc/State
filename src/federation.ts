@@ -8,7 +8,7 @@
  */
 
 import type { Store } from './types.js';
-import { setTimeoutUnlessInfinite } from './utils/internal.js';
+import { isDevelopment, setTimeoutUnlessInfinite } from './utils/internal.js';
 
 /**
  * Extract state type from a Store.
@@ -64,7 +64,15 @@ export interface Federation<Stores extends Record<string, Store<any>>> {
   /** Atomic multi-store update (synchronous) */
   transaction(fn: TransactionFn<Stores>): void;
 
-  /** Async transaction with rollback on error */
+  /**
+   * Async transaction with rollback on error.
+   *
+   * Not isolated from other async transactions on the same federation: one
+   * started while another is pending joins it (no own snapshot), so a failure
+   * of the pending one also rolls back the joined one's changes. Await each
+   * transaction before starting the next. Outside production a one-time
+   * `console.warn` reports such an overlap.
+   */
   transactionAsync(fn: TransactionFn<Stores>): Promise<void>;
 
   /** Get a specific store */
@@ -140,6 +148,10 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
   const listeners = new Set<FederationListener<Stores>>();
   const unsubscribers: (() => void)[] = [];
   let isInTransaction = false;
+  // An outer transactionAsync() is pending / its callback is running synchronously.
+  let asyncTransactionPending = false;
+  let inAsyncCallback = false;
+  let warnedOverlap = false;
   let transactionChanges: (keyof Stores)[] = [];
   let previousStates: FederatedState<Stores> | null = null;
 
@@ -270,21 +282,42 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
 
     async transactionAsync(fn: TransactionFn<Stores>) {
       if (isInTransaction) {
+        // A call outside the pending callback's synchronous part cannot be told
+        // apart from an overlapping transaction: it joins the pending one.
+        if (asyncTransactionPending && !inAsyncCallback && !warnedOverlap && isDevelopment()) {
+          warnedOverlap = true;
+          console.warn(
+            `[${name}] transactionAsync() started while another transactionAsync() on this ` +
+              'federation is still pending. Overlapping async transactions are not isolated: ' +
+              'the new one joins the pending one, and a rollback of the pending one also undoes ' +
+              "the new one's changes. Await each transaction before starting the next. " +
+              '(Shown once per federation, not in production.)'
+          );
+        }
         // Nested transaction
         await fn(stores);
         return;
       }
 
       isInTransaction = true;
+      asyncTransactionPending = true;
       transactionChanges = [];
       const snapshotStates = getState();
 
       log('Async transaction started');
 
       try {
-        await fn(stores);
+        let result: void | Promise<void>;
+        inAsyncCallback = true;
+        try {
+          result = fn(stores);
+        } finally {
+          inAsyncCallback = false;
+        }
+        await result;
 
         isInTransaction = false;
+        asyncTransactionPending = false;
 
         // Notify for all changed stores
         if (transactionChanges.length > 0) {
@@ -303,6 +336,7 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
         }
       } catch (error) {
         isInTransaction = false;
+        asyncTransactionPending = false;
 
         // Rollback all stores to snapshot
         log('Async transaction failed, rolling back');

@@ -343,6 +343,46 @@ federation.subscribe((state, prevState, changedStore) => {
 });
 ```
 
+`transaction(fn)` and `transactionAsync(fn)` update several stores with one
+federation notification, and restore every store to its state from before the
+transaction if `fn` throws or rejects.
+
+Async transactions on the same federation are not isolated from each other. A
+`transactionAsync()` started while another one is still pending does not get
+its own snapshot: it joins the pending transaction. As a result:
+
+- if the pending transaction fails, its rollback also undoes the changes of the
+  one that joined it, even though that one already resolved;
+- if the joining transaction fails, its changes are not rolled back (the pending
+  transaction keeps and commits them).
+
+Await each transaction before starting the next one, or queue them yourself:
+
+```typescript
+// Sequential: each transaction has its own snapshot and rollback
+await federation.transactionAsync(async ({ cart }) => {
+  cart.setState({ items: ['book'] });
+});
+await federation.transactionAsync(async ({ user }) => {
+  user.setState({ name: 'Jane' });
+});
+
+// Or queue transactions started from different places
+let queue = Promise.resolve();
+function runTransaction(fn: Parameters<typeof federation.transactionAsync>[0]) {
+  const run = queue.then(() => federation.transactionAsync(fn));
+  queue = run.catch(() => {});
+  return run;
+}
+```
+
+Outside production (`process.env.NODE_ENV !== 'production'`), the federation
+logs a `console.warn` once when a `transactionAsync()` starts while another one
+is pending. Inside a transaction callback, update the stores directly instead
+of calling `transactionAsync()` again: a nested call made after an `await` in
+the callback looks the same as an overlapping one and also triggers the warning
+(it still runs as part of the outer transaction).
+
 ## Plugins
 
 ### Persist

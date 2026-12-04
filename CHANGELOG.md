@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `federation.transactionAsync()` now logs a one-time `console.warn` (outside
+  `NODE_ENV=production`) when it starts while another `transactionAsync()` on the same
+  federation is still pending. Such a call never got its own snapshot: it joins the pending
+  transaction, so if the pending one fails, its rollback also undoes the changes of the one
+  that already resolved. Behaviour is unchanged; the README now documents this and shows how
+  to run transactions one after another.
+
 ## [1.5.3] - 2026-12-04
 
 ### Fixed

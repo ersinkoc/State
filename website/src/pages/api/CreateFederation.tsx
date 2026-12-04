@@ -227,7 +227,12 @@ export function CreateFederation() {
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>transactionAsync(fn)</code></td>
-                <td className="py-2">Same for an async function</td>
+                <td className="py-2">
+                  Same for an async function. Not isolated from another pending{' '}
+                  <code>transactionAsync()</code>: a second call joins the pending one, whose
+                  rollback then undoes both. Await each one before starting the next (a one-time{' '}
+                  <code>console.warn</code> reports overlaps outside production).
+                </td>
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2 pr-4"><code>destroy()</code></td>
