@@ -131,7 +131,9 @@ batch(() => {
 Notes on subscriber semantics:
 
 - A listener that throws is reported (`console.error('Store error:', …)` and the
-  plugins' `onError`) and does not stop the other listeners.
+  plugins' `onError`) and does not stop the other listeners. An `async`
+  listener whose promise rejects is reported the same way; errors from plugin
+  hooks and computed / federation listeners are logged with `console.error`.
 - A `setState` called from inside a listener is delivered after the current
   notification pass, so every listener sees the changes in order and ends on
   the latest state.
@@ -345,7 +347,8 @@ federation.subscribe((state, prevState, changedStore) => {
 
 `transaction(fn)` and `transactionAsync(fn)` update several stores with one
 federation notification, and restore every store to its state from before the
-transaction if `fn` throws or rejects.
+transaction if `fn` throws or rejects. `transaction(fn)`, also when nested,
+needs a synchronous `fn`: it throws for an `async` one.
 
 Async transactions on the same federation are not isolated from each other or
 from synchronous ones. A `transactionAsync()` or `transaction()` started while a

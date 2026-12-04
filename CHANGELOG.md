@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `async` subscribers (`subscribe(listener)` and `subscribe(selector, listener)`),
+  computed and federation listeners and plugin hooks (`onStateChange`, `onError`) whose
+  promise rejected caused an unhandled promise rejection (which crashes Node by default).
+  The rejection is now reported exactly like a synchronous throw (store listeners through
+  `console.error('Store error:', …)` and the plugins' `onError`, the others with
+  `console.error`).
+- `federation.transaction()` nested in another transaction accepted an `async` callback,
+  although a top-level `transaction()` rejects one: the outer transaction committed before
+  the callback finished. It now throws the same "Async operations in transaction() are
+  not supported" error (so the outer transaction rolls back). In both cases a rejection of
+  the async callback is now logged instead of being left unhandled.
+
 ## [1.5.4] - 2026-12-04
 
 ### Changed

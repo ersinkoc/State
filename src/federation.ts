@@ -8,7 +8,7 @@
  */
 
 import type { Store } from './types.js';
-import { isDevelopment, setTimeoutUnlessInfinite } from './utils/internal.js';
+import { callSafely, isDevelopment, setTimeoutUnlessInfinite } from './utils/internal.js';
 
 /**
  * Extract state type from a Store.
@@ -186,11 +186,10 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
     const prevState = previousStates || state;
 
     for (const listener of listeners) {
-      try {
-        listener(state, prevState, changedStore);
-      } catch (error) {
-        console.error(`Federation listener error:`, error);
-      }
+      callSafely(
+        () => listener(state, prevState, changedStore),
+        (error) => console.error(`Federation listener error:`, error)
+      );
     }
 
     previousStates = state;
@@ -214,6 +213,20 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
   const log = (message: string, ...args: any[]) => {
     if (debug) {
       console.log(`[${name}] ${message}`, ...args);
+    }
+  };
+
+  // transaction() is synchronous: an async callback is an error. Its promise is
+  // still given a rejection handler (the callback keeps running; its own
+  // failure is logged, the caller gets the "not supported" error).
+  const rejectAsync = (result: unknown) => {
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      (result as PromiseLike<unknown>).then(undefined, (error) =>
+        console.error(`[${name}] Async transaction() callback failed:`, error)
+      );
+      throw new Error(
+        'Async operations in transaction() are not supported. Use transactionAsync() instead.'
+      );
     }
   };
 
@@ -246,8 +259,8 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
     transaction(fn: TransactionFn<Stores>) {
       if (isInTransaction) {
         warnIfJoiningPendingAsync('transaction() started while a transactionAsync()');
-        // Nested transaction - just execute
-        void fn(stores);
+        // Nested transaction - just execute (synchronous only, like a top-level one)
+        rejectAsync(fn(stores));
         return;
       }
 
@@ -258,14 +271,8 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
       log('Transaction started');
 
       try {
-        const result = fn(stores);
-
-        // Check if async (should use transactionAsync)
-        if (result instanceof Promise) {
-          throw new Error(
-            'Async operations in transaction() are not supported. Use transactionAsync() instead.'
-          );
-        }
+        // Async callbacks are not supported (use transactionAsync)
+        rejectAsync(fn(stores));
 
         isInTransaction = false;
 
@@ -275,12 +282,11 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
           const state = getState();
 
           for (const listener of listeners) {
-            try {
-              // Notify once with the first changed store
-              listener(state, snapshotStates, transactionChanges[0]!);
-            } catch (error) {
-              console.error(`Federation listener error:`, error);
-            }
+            // Notify once with the first changed store
+            callSafely(
+              () => listener(state, snapshotStates, transactionChanges[0]!),
+              (error) => console.error(`Federation listener error:`, error)
+            );
           }
 
           previousStates = state;
@@ -335,11 +341,10 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
           const state = getState();
 
           for (const listener of listeners) {
-            try {
-              listener(state, snapshotStates, transactionChanges[0]!);
-            } catch (error) {
-              console.error(`Federation listener error:`, error);
-            }
+            callSafely(
+              () => listener(state, snapshotStates, transactionChanges[0]!),
+              (error) => console.error(`Federation listener error:`, error)
+            );
           }
 
           previousStates = state;

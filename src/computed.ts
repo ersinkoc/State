@@ -6,6 +6,7 @@
 
 import type { Store, Selector, EqualityFn } from './types.js';
 import { shallowEqual } from './utils/index.js';
+import { callSafely } from './utils/internal.js';
 
 /**
  * Options for computed values.
@@ -152,11 +153,10 @@ export function computed<TState, TComputed>(
     if (equals(value, prevValue)) return;
     notifiedValue = value;
     for (const listener of Array.from(listeners)) {
-      try {
-        listener(value, prevValue);
-      } catch (error) {
-        console.error('Computed listener error:', error);
-      }
+      callSafely(
+        () => listener(value, prevValue),
+        (error) => console.error('Computed listener error:', error)
+      );
     }
   };
 
@@ -351,11 +351,10 @@ export function combineComputed<TInputs extends Computed<any>[], TOutput>(
       notifiedValue = value;
 
       for (const listener of Array.from(listeners)) {
-        try {
-          listener(value, prevValue);
-        } catch (error) {
-          console.error('Combined computed listener error:', error);
-        }
+        callSafely(
+          () => listener(value, prevValue),
+          (error) => console.error('Combined computed listener error:', error)
+        );
       }
     });
     unsubscribes.push(unsub);

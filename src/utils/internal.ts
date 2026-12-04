@@ -44,3 +44,19 @@ export function isDevelopment(): boolean {
     return false;
   }
 }
+
+/**
+ * Call a user callback (listener, plugin hook). Its synchronous throw, or the
+ * rejection of a promise it returns, goes to `onError`, so an `async` callback
+ * reports its errors the same way as a synchronous one.
+ */
+export function callSafely(fn: () => unknown, onError: (error: unknown) => void): void {
+  try {
+    const result = fn();
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      (result as PromiseLike<unknown>).then(undefined, onError);
+    }
+  } catch (error) {
+    onError(error);
+  }
+}

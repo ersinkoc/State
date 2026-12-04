@@ -14,6 +14,7 @@ import type {
 import { StoreError, StoreErrorCode } from './types.js';
 import { deepClone, deepMerge, shallowEqual, isFunction } from './utils/index.js';
 import { createKernel, type Kernel } from './kernel.js';
+import { callSafely } from './utils/internal.js';
 import { sharedBatchContext as globalBatchContext, type BatchContext } from './batch-context.js';
 
 // Export types
@@ -320,11 +321,10 @@ class StoreImpl<TState> implements Store<TState> {
       if (!this.listeners.has(subscription) || subscription.since >= version) {
         continue;
       }
-      try {
-        subscription.listener(state, prevState);
-      } catch (error) {
-        this.kernel.emitError(error as Error);
-      }
+      callSafely(
+        () => subscription.listener(state, prevState),
+        (error) => this.kernel.emitError(error as Error)
+      );
     }
 
     // Notify selector listeners
@@ -339,7 +339,10 @@ class StoreImpl<TState> implements Store<TState> {
         }
         const prevValue = subscription.value;
         subscription.value = newValue;
-        subscription.listener(newValue, prevValue);
+        callSafely(
+          () => subscription.listener(newValue, prevValue),
+          (error) => this.kernel.emitError(error as Error)
+        );
       } catch (error) {
         this.kernel.emitError(error as Error);
       }

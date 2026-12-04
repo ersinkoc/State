@@ -1,5 +1,6 @@
 import type { Plugin, Store } from './types.js';
 import { StoreError, StoreErrorCode } from './types.js';
+import { callSafely } from './utils/internal.js';
 
 /**
  * Plugin instance with runtime state.
@@ -48,11 +49,10 @@ class EventBus {
     const handlers = this.listeners.get(event);
     if (handlers) {
       for (const handler of handlers) {
-        try {
-          handler(data);
-        } catch (error) {
-          console.error(`Error in ${event} handler:`, error);
-        }
+        callSafely(
+          () => handler(data),
+          (error) => console.error(`Error in ${event} handler:`, error)
+        );
       }
     }
   }
@@ -212,11 +212,11 @@ export class Kernel {
 
     for (const { plugin } of this.plugins.values()) {
       if (plugin.onStateChange) {
-        try {
-          plugin.onStateChange(state, prevState);
-        } catch (error) {
-          console.error(`Error in ${plugin.name} onStateChange:`, error);
-        }
+        const { onStateChange } = plugin;
+        callSafely(
+          () => onStateChange(state, prevState),
+          (error) => console.error(`Error in ${plugin.name} onStateChange:`, error)
+        );
       }
     }
   }
@@ -231,20 +231,19 @@ export class Kernel {
 
     for (const { plugin } of this.plugins.values()) {
       if (plugin.onError) {
-        try {
-          plugin.onError(error);
-        } catch (err) {
-          console.error(`Error in ${plugin.name} onError:`, err);
-        }
+        const { onError } = plugin;
+        callSafely(
+          () => onError(error),
+          (err) => console.error(`Error in ${plugin.name} onError:`, err)
+        );
       }
     }
 
     for (const handler of this.errorHandlers) {
-      try {
-        handler(error);
-      } catch (err) {
-        console.error('Error in error handler:', err);
-      }
+      callSafely(
+        () => handler(error),
+        (err) => console.error('Error in error handler:', err)
+      );
     }
   }
 
