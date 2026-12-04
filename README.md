@@ -347,12 +347,13 @@ federation.subscribe((state, prevState, changedStore) => {
 federation notification, and restore every store to its state from before the
 transaction if `fn` throws or rejects.
 
-Async transactions on the same federation are not isolated from each other. A
-`transactionAsync()` started while another one is still pending does not get
-its own snapshot: it joins the pending transaction. As a result:
+Async transactions on the same federation are not isolated from each other or
+from synchronous ones. A `transactionAsync()` or `transaction()` started while a
+`transactionAsync()` is still pending does not get its own snapshot: it joins
+the pending transaction. As a result:
 
 - if the pending transaction fails, its rollback also undoes the changes of the
-  one that joined it, even though that one already resolved;
+  one that joined it, even though that one already returned or resolved;
 - if the joining transaction fails, its changes are not rolled back (the pending
   transaction keeps and commits them).
 
@@ -377,11 +378,12 @@ function runTransaction(fn: Parameters<typeof federation.transactionAsync>[0]) {
 ```
 
 Outside production (`process.env.NODE_ENV !== 'production'`), the federation
-logs a `console.warn` once when a `transactionAsync()` starts while another one
-is pending. Inside a transaction callback, update the stores directly instead
-of calling `transactionAsync()` again: a nested call made after an `await` in
-the callback looks the same as an overlapping one and also triggers the warning
-(it still runs as part of the outer transaction).
+logs a `console.warn` once when a `transactionAsync()` or `transaction()` starts
+while a `transactionAsync()` is pending. Inside a transaction callback, update
+the stores directly instead of calling `transactionAsync()` or `transaction()`
+again: a nested call made after an `await` in the callback looks the same as an
+overlapping one and also triggers the warning (it still runs as part of the
+outer transaction).
 
 ## Plugins
 

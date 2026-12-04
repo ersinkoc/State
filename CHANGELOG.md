@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transaction, so if the pending one fails, its rollback also undoes the changes of the one
   that already resolved. Behaviour is unchanged; the README now documents this and shows how
   to run transactions one after another.
+- A synchronous `federation.transaction()` called while a `transactionAsync()` is pending
+  joins the pending transaction the same way (its changes are undone if the pending one fails,
+  although `transaction()` already returned), but it did so silently. It now triggers the same
+  one-time development warning (one warning per federation for both cases). Behaviour is
+  unchanged; the README documents it.
+
+### Fixed
+
+- Stores created inline in `createFederation()`, such as
+  `createFederation({ user: createStore({ name: 'John' }) })`, typed `getState().user` as
+  `never` (and rejected an inline `actions` object, or lost its actions): TypeScript inferred
+  the store's actions from the expected `Store` type. `createStore()` now takes its actions only
+  from its `actions` argument, so inline stores get the same types as stores created
+  beforehand.
 
 ## [1.5.3] - 2026-12-04
 

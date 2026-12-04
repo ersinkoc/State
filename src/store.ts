@@ -498,6 +498,13 @@ class StoreBuilderImpl<TState> implements StoreBuilder<TState> {
 }
 
 /**
+ * Blocks inference of the actions from the expected return type, so a store
+ * created where a `Store` is expected (`createFederation({ user: createStore(...) })`)
+ * gets its actions from the `actions` argument only, as it does elsewhere.
+ */
+type NoInferActions<T> = [T][T extends any ? 0 : never];
+
+/**
  * Create a new reactive store.
  *
  * Supports three action definition styles:
@@ -536,7 +543,7 @@ export function createStore<
   initialState: TState,
   // The Record part gives `state` its type inside an object literal.
   actions?: TActions & Record<string, Action<TState, any[]>>
-): CreatedStore<TState, TActions>;
+): CreatedStore<TState, NoInferActions<TActions>>;
 export function createStore<TState, TActions>(
   initialState: TState,
   actions?: TActions

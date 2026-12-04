@@ -1,4 +1,4 @@
-import { createStore, useStore, type Store } from '../../src/index.js';
+import { createFederation, createStore, useStore, type Store } from '../../src/index.js';
 
 const b = createStore(
   { items: [] as string[], loading: false },
@@ -77,3 +77,23 @@ const typed = createStore<CounterState, CounterActions>(
 );
 typed.setUser({ id: 1 });
 typed.getState().increment();
+
+// Stores created inline in createFederation() keep their state and action types
+// (the expected `Store` type used to be inferred as the actions, typing getState() as never).
+const inlineFederation = createFederation({
+  user: createStore({ name: 'John' }),
+  cart: createStore(
+    { items: [] as string[] },
+    { add: (state, item: string) => ({ items: [...state.items, item] }) }
+  ),
+  flag: createStore({ on: false }).action('toggle', (s) => ({ on: !s.on })),
+});
+const inlineState = inlineFederation.getState();
+const inlineName: string = inlineState.user.name;
+const inlineItems: string[] = inlineState.cart.items;
+const inlineOn: boolean = inlineState.flag.on;
+inlineFederation.getStore('cart').add('x');
+inlineFederation.getStore('flag').toggle();
+// @ts-expect-error unknown member
+void inlineState.user.nope;
+export { inlineName, inlineItems, inlineOn };

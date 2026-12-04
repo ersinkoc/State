@@ -3,6 +3,8 @@
  * - federation.transactionAsync() started while another one was pending silently joined it
  *   (a rollback of the pending one undid the joined one's changes). Behaviour is unchanged,
  *   but development builds now warn once per federation about the overlap.
+ * - federation.transaction() (sync) called while a transactionAsync() was pending joined it
+ *   the same way, without the warning. It now triggers the same one-time warning.
  */
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { createStore, createFederation } from '../../src/index.js';
@@ -72,6 +74,67 @@ describe('overlapping transactionAsync() calls', () => {
     vi.stubEnv('NODE_ENV', 'production');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await overlap(setup().federation, true);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('transaction() while a transactionAsync() is pending', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  async function syncDuringAsync(federation: ReturnType<typeof setup>['federation']) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const pending = federation.transactionAsync(async (stores) => {
+      stores.a.setState({ value: 'a1' });
+      await gate;
+      throw new Error('async failed');
+    });
+    federation.transaction((stores) => stores.b.setState({ value: 'b1' }));
+    release();
+    await pending.catch(() => {});
+  }
+
+  it('warns once per federation, without changing the rollback behaviour', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { b, federation } = setup();
+
+    await syncDuringAsync(federation);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain(
+      'transaction() started while a transactionAsync()'
+    );
+    // The rollback of the async transaction still undoes the joined sync one.
+    expect(b.getState().value).toBe('b0');
+
+    // One warning per federation, shared with overlapping transactionAsync() calls.
+    await syncDuringAsync(federation);
+    await overlap(federation, true);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not warn for nested or sequential sync transactions', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { a, b, federation } = setup();
+
+    await federation.transactionAsync(async () => {
+      federation.transaction((stores) => stores.a.setState({ value: 'a1' }));
+    });
+    federation.transaction((stores) => {
+      federation.transaction((s) => s.b.setState({ value: 'b1' }));
+    });
+
+    expect(a.getState().value).toBe('a1');
+    expect(b.getState().value).toBe('b1');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('does not warn in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await syncDuringAsync(setup().federation);
     expect(warn).not.toHaveBeenCalled();
   });
 });

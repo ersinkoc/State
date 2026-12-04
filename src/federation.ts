@@ -61,7 +61,13 @@ export interface Federation<Stores extends Record<string, Store<any>>> {
   /** Subscribe to any store change */
   subscribe(listener: FederationListener<Stores>): () => void;
 
-  /** Atomic multi-store update (synchronous) */
+  /**
+   * Atomic multi-store update (synchronous).
+   *
+   * Called while a `transactionAsync()` is pending (outside that callback's
+   * synchronous part), it joins the pending transaction like an overlapping
+   * `transactionAsync()` does, and triggers the same one-time warning.
+   */
   transaction(fn: TransactionFn<Stores>): void;
 
   /**
@@ -211,6 +217,20 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
     }
   };
 
+  // A call outside the pending async callback's synchronous part cannot be told
+  // apart from an overlapping transaction: it joins the pending one.
+  const warnIfJoiningPendingAsync = (what: string) => {
+    if (asyncTransactionPending && !inAsyncCallback && !warnedOverlap && isDevelopment()) {
+      warnedOverlap = true;
+      console.warn(
+        `[${name}] ${what} on this federation is still pending. Overlapping transactions ` +
+          'are not isolated: the new one joins the pending transactionAsync(), and a rollback ' +
+          "of the pending one also undoes the new one's changes. Await each transactionAsync() " +
+          'before starting the next transaction. (Shown once per federation, not in production.)'
+      );
+    }
+  };
+
   return {
     stores,
 
@@ -225,6 +245,7 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
 
     transaction(fn: TransactionFn<Stores>) {
       if (isInTransaction) {
+        warnIfJoiningPendingAsync('transaction() started while a transactionAsync()');
         // Nested transaction - just execute
         void fn(stores);
         return;
@@ -282,18 +303,7 @@ export function createFederation<Stores extends Record<string, Store<any>>>(
 
     async transactionAsync(fn: TransactionFn<Stores>) {
       if (isInTransaction) {
-        // A call outside the pending callback's synchronous part cannot be told
-        // apart from an overlapping transaction: it joins the pending one.
-        if (asyncTransactionPending && !inAsyncCallback && !warnedOverlap && isDevelopment()) {
-          warnedOverlap = true;
-          console.warn(
-            `[${name}] transactionAsync() started while another transactionAsync() on this ` +
-              'federation is still pending. Overlapping async transactions are not isolated: ' +
-              'the new one joins the pending one, and a rollback of the pending one also undoes ' +
-              "the new one's changes. Await each transaction before starting the next. " +
-              '(Shown once per federation, not in production.)'
-          );
-        }
+        warnIfJoiningPendingAsync('transactionAsync() started while another transactionAsync()');
         // Nested transaction
         await fn(stores);
         return;
