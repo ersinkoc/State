@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the store's actions from the expected `Store` type. `createStore()` now takes its actions only
   from its `actions` argument, so inline stores get the same types as stores created
   beforehand.
+- `persist()` with an async storage (a `setItem` that returns a promise, as in the
+  `createStorage()` example) let a failed write escape as an unhandled promise rejection, which
+  crashes Node by default, and never called `onPersistError`. A rejected `setItem` promise is
+  now reported like a synchronous storage error (`onPersistError`, or `console.error`).
 
 ## [1.5.3] - 2026-12-04
 

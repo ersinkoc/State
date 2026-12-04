@@ -5,9 +5,11 @@
  *   but development builds now warn once per federation about the overlap.
  * - federation.transaction() (sync) called while a transactionAsync() was pending joined it
  *   the same way, without the warning. It now triggers the same one-time warning.
+ * - persist() with an async storage: a rejected setItem() promise escaped as an unhandled
+ *   rejection instead of reaching onPersistError.
  */
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { createStore, createFederation } from '../../src/index.js';
+import { createStore, createFederation, persist } from '../../src/index.js';
 
 function setup() {
   const a = createStore({ value: 'a0' });
@@ -136,5 +138,36 @@ describe('transaction() while a transactionAsync() is pending', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await syncDuringAsync(setup().federation);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('persist() with an async storage', () => {
+  it('reports a rejected setItem() through onPersistError, not as an unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const probe = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', probe);
+    try {
+      const errors: Error[] = [];
+      const store = createStore({ count: 0 }).use(
+        persist({
+          key: 'k',
+          storage: {
+            getItem: () => null,
+            // An async storage (TypeScript accepts it where `void` is expected).
+            // eslint-disable-next-line @typescript-eslint/no-misused-promises
+            setItem: () => Promise.reject(new Error('quota exceeded')),
+            removeItem: () => {},
+          },
+          onPersistError: (error) => errors.push(error),
+        })
+      );
+      store.setState({ count: 1 });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(errors.map((error) => error.message)).toEqual(['quota exceeded']);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', probe);
+    }
   });
 });

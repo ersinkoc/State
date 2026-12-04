@@ -274,6 +274,14 @@ export function persist<TState>(options: PersistOptions<TState>): Plugin<TState>
         }
       }
 
+      const reportPersistError = (error: unknown) => {
+        if (onPersistError) {
+          onPersistError(error as Error);
+        } else {
+          console.error(`Failed to persist state to '${key}':`, error);
+        }
+      };
+
       // Persist function
       const persistState = (state: TState) => {
         try {
@@ -302,13 +310,14 @@ export function persist<TState>(options: PersistOptions<TState>): Plugin<TState>
             serialized = encrypt(serialized);
           }
 
-          storage.setItem(key, serialized);
-        } catch (error) {
-          if (onPersistError) {
-            onPersistError(error as Error);
-          } else {
-            console.error(`Failed to persist state to '${key}':`, error);
+          // An async storage returns a promise: report its rejection too
+          // instead of leaving it unhandled.
+          const written: unknown = storage.setItem(key, serialized);
+          if (written && typeof (written as PromiseLike<unknown>).then === 'function') {
+            (written as PromiseLike<unknown>).then(undefined, reportPersistError);
           }
+        } catch (error) {
+          reportPersistError(error);
         }
       };
 
